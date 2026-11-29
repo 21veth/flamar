@@ -1,6 +1,7 @@
 from PySide6.QtCore import QObject, Signal
 
 from services.comparacion_service import ComparacionService
+from services.acceso_service import ServicioAutorizado, OPERACIONES_COMPARACIONES
 
 
 class ComparacionesController(QObject):
@@ -12,9 +13,11 @@ class ComparacionesController(QObject):
     detalle_consultado = Signal(object)
     fallo = Signal(str)
 
-    def __init__(self, servicio=None, parent=None):
+    def __init__(self, servicio=None, parent=None, sesion=None):
         super().__init__(parent)
         self._servicio = servicio if servicio is not None else ComparacionService()
+        if sesion is not None:
+            self._servicio = ServicioAutorizado(self._servicio, sesion, 'importar.proveedores', OPERACIONES_COMPARACIONES)
 
     def guardar(
         self,

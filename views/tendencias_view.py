@@ -35,6 +35,7 @@ def abrir_url(url):
 
 
 class TrendsView(_BaseIntelligenceView):
+    RECURSO = 'tendencias'
     TITLE = 'Radar de tendencias'
     SUBTITLE = 'Señales reales, procedencia e historial. Sin demanda inventada.'
     PAGE_ICON = '◎'

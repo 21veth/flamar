@@ -1,3 +1,6 @@
+from config.roles import nombre_rol, permite, exigir_permiso
+
+
 class SesionUsuario:
     """Usuario autenticado: contiene únicamente id_usuario, usuario y rol."""
 
@@ -14,7 +17,13 @@ class SesionUsuario:
 
     @property
     def rol_mostrar(self):
-        return (self.rol or '').strip().capitalize()
+        return nombre_rol(self.rol)
+
+    def puede(self, recurso, accion='consultar'):
+        return permite(self.rol, recurso, accion)
+
+    def exigir(self, recurso, accion='consultar'):
+        exigir_permiso(self, recurso, accion)
 
     @property
     def es_administrador(self):

@@ -211,6 +211,7 @@ class _SalesBars(QWidget):
 
 
 class _BaseIntelligenceView(QWidget):
+    RECURSO = None
     TITLE = ""
     SUBTITLE = ""
     PAGE_ICON = ""
@@ -218,6 +219,8 @@ class _BaseIntelligenceView(QWidget):
     PAGE_BACKGROUND = "#eee9ff"
 
     def __init__(self, sesion, parent=None):
+        if self.RECURSO:
+            sesion.exigir(self.RECURSO)
         super().__init__(parent)
         self.sesion = sesion
         self.setObjectName("intelligencePage")
@@ -404,6 +407,7 @@ class _BaseIntelligenceView(QWidget):
 
 
 class CalendarView(_BaseIntelligenceView):
+    RECURSO = 'calendario'
     TITLE = "Calendario comercial"
     SUBTITLE = "Planifica tus campañas de temporada y organiza tus compras con anticipación\npara maximizar tus ventas."
     PAGE_ICON = "📅"
@@ -411,6 +415,15 @@ class CalendarView(_BaseIntelligenceView):
     PAGE_BACKGROUND = "#ffe8f1"
 
     def _build_content(self, layout):
+        if not self.sesion.puede('calendario', 'gestionar'):
+            layout.addWidget(_label('Calendario de campañas · Solo consulta · Datos demostrativos', 'sectionTitle'))
+            layout.addWidget(self._table(
+                ('Campaña', 'Inicio', 'Fin', 'Preparación'),
+                (('Halloween', '01 oct', '31 oct', 'Preparar disponibilidad de productos'),
+                 ('Navidad', '01 dic', '31 dic', 'Preparar almacén y atención en caja'),
+                 ('Regreso a clases', '01 ago', '30 ago', 'Revisar productos de campaña')),
+            ))
+            return
         layout.addLayout(self._metrics((
             ("📅", PURPLE, "#eee9ff", "6", "Temporadas activas", "En los próximos 12 meses", "20%", GREEN),
             ("🛒", GREEN, "#e5f8ef", "$ 18,450", "Compra anticipada sugerida", "Valor estimado de inventario", "18%", GREEN),
@@ -513,11 +526,21 @@ class CalendarView(_BaseIntelligenceView):
 
 
 class SmartRecommendationsView(_BaseIntelligenceView):
+    RECURSO = 'recomendaciones_ia'
     TITLE = "Recomendaciones inteligentes"
     SUBTITLE = "Promociones, combos, descuentos y sugerencias de abastecimiento basadas en el análisis de tus ventas e inventario\npara impulsar tus resultados."
     PAGE_ICON = "✨"
 
     def _build_content(self, layout):
+        if self.sesion.rol == 'almacen':
+            layout.addWidget(_label('Reposición y disponibilidad · Solo consulta · Datos demostrativos', 'sectionTitle'))
+            layout.addWidget(self._table(
+                ('Producto', 'Stock actual', 'Stock sugerido', 'Recomendación'),
+                (('Mochilas escolares', '18', '150', 'Preparar espacio para reposición'),
+                 ('Decoración Halloween', '12', '100', 'Verificar disponibilidad'),
+                 ('Útiles escolares', '32', '120', 'Revisar existencias')),
+            ))
+            return
         layout.addLayout(self._metrics((
             ("🏷️", PINK, "#ffe8f1", "15", "Promociones sugeridas", "Para las próximas semanas", "25%", GREEN),
             ("🛒", PURPLE, "#eee9ff", "8", "Combos recomendados", "Con alta probabilidad de venta", "40%", GREEN),
@@ -596,3 +619,8 @@ class SmartRecommendationsView(_BaseIntelligenceView):
         chart_layout.addWidget(_SalesBars())
         bottom.addWidget(chart, 31)
         layout.addLayout(bottom)
+        if not self.sesion.puede('abastecimiento', 'gestionar'):
+            for boton in self.findChildren(QPushButton):
+                if boton.text() in ('Generar OC', 'Reponer'):
+                    boton.setEnabled(False)
+                    boton.setToolTip('Tu rol solo permite evaluar y consultar propuestas.')

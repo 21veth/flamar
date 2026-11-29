@@ -204,6 +204,7 @@ class AppShell(QWidget):
     ADMIN_ITEMS = ADMIN_ITEMS
 
     def __init__(self, sesion):
+        sesion.exigir('dashboard')
         super().__init__()
         self.sesion = sesion
         self.setWindowTitle('Zeyver Analytics')
@@ -246,8 +247,11 @@ class AppShell(QWidget):
             self.recovery_controller.fallo.connect(self.nav_buttons['usuarios'].setToolTip)
 
     def _page_items(self):
-        admin = self.ADMIN_ITEMS if self.sesion.es_administrador else ()
-        return self.PAGE_ITEMS + self.INTELLIGENCE_ITEMS + self.DECISION_ITEMS + admin
+        items = self.PAGE_ITEMS + self.INTELLIGENCE_ITEMS + self.DECISION_ITEMS + self.ADMIN_ITEMS
+        return tuple(item for item in items if self.sesion.puede(item[1]))
+
+    def _allowed_items(self, items):
+        return tuple(item for item in items if self.sesion.puede(item[1]))
 
     def _build_sidebar(self):
         sidebar = QFrame(objectName='sidebar')
@@ -301,20 +305,23 @@ class AppShell(QWidget):
         self.nav_buttons = {}
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
-        for item in self.PAGE_ITEMS:
+        for item in self._allowed_items(self.PAGE_ITEMS):
             nav_layout.addWidget(self._nav_button(item))
 
+        intelligence_items = self._allowed_items(self.INTELLIGENCE_ITEMS)
         self.intelligence_button = NavButton('Inteligencia comercial', 'intel', expandable=True)
+        self.intelligence_button.setVisible(bool(intelligence_items))
+        self.intelligence_button.setEnabled(bool(intelligence_items))
         self.intelligence_button.clicked.connect(self._toggle_intelligence)
         nav_layout.addWidget(self.intelligence_button)
         self.intelligence_menu = QWidget(objectName='intelligenceMenu')
         submenu = QVBoxLayout(self.intelligence_menu)
         submenu.setContentsMargins(0, 7, 0, 7)
         submenu.setSpacing(5)
-        for item in self.INTELLIGENCE_ITEMS:
+        for item in intelligence_items:
             submenu.addWidget(self._nav_button(item, child=True))
         self.intelligence_menu.hide()
-        self.intelligence_menu.setMinimumHeight(143)
+        self.intelligence_menu.setMinimumHeight(48 * len(intelligence_items))
         nav_layout.addWidget(self.intelligence_menu)
         nav_layout.addSpacing(16)
         decision_separator = QFrame(objectName='navSectionDivider')
@@ -322,7 +329,7 @@ class AppShell(QWidget):
         nav_layout.addWidget(decision_separator)
         nav_layout.addSpacing(16)
 
-        for item in self.DECISION_ITEMS:
+        for item in self._allowed_items(self.DECISION_ITEMS):
             nav_layout.addWidget(self._nav_button(item))
         if self.sesion.es_administrador:
             for item in self.ADMIN_ITEMS:
@@ -349,8 +356,7 @@ class AppShell(QWidget):
         return button
 
     def _show_page(self, key):
-        if key == 'usuarios' and not self.sesion.es_administrador:
-            raise PermissionError('Solo un administrador puede gestionar usuarios.')
+        self.sesion.exigir(key)
         self.pages.setCurrentIndex(self.page_indexes[key])
         self.nav_buttons[key].setChecked(True)
         self.setWindowTitle(f"Zeyver · {self.page_labels[key]}")
@@ -374,6 +380,8 @@ class AppShell(QWidget):
         self.dashboard_compact_logo.setVisible(self.sidebar_collapsed)
 
     def _toggle_intelligence(self):
+        if not self._allowed_items(self.INTELLIGENCE_ITEMS):
+            return
         expanded = not self.intelligence_menu.isVisible()
         self.intelligence_menu.setVisible(expanded)
         self.intelligence_button.set_expanded(expanded)

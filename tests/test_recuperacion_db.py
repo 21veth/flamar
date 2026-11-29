@@ -54,7 +54,7 @@ class RecuperacionPostgresTests(unittest.TestCase):
             cursor.execute(self.sql)
             cursor.execute("INSERT INTO usuarios(usuario,password_hash,rol,correo,telefono) VALUES "
                            "('admin',%s,'administrador','admin@example.com',NULL),"
-                           "('persona',%s,'trabajador','persona@example.com','+51987654321') RETURNING id_usuario",
+                           "('persona',%s,'caja','persona@example.com','+51987654321') RETURNING id_usuario",
                            (self.password_inicial, self.password_inicial))
             self.id_admin, self.id_usuario = [fila[0] for fila in cursor.fetchall()]
 
@@ -176,7 +176,7 @@ class RecuperacionPostgresTests(unittest.TestCase):
         self.service.ejecutar('solicitar', usuario='persona')
         with self.conexion.cursor() as cursor:
             cursor.execute("UPDATE recuperaciones_password SET solicitado_en=CURRENT_TIMESTAMP-INTERVAL '2 minutes'")
-            cursor.execute("INSERT INTO usuarios(usuario,password_hash,rol) VALUES ('sin_correo_prueba',%s,'trabajador')",
+            cursor.execute("INSERT INTO usuarios(usuario,password_hash,rol) VALUES ('sin_correo_prueba',%s,'caja')",
                            (self.password_inicial,))
         self.service.ejecutar('solicitar', usuario='persona')
         self.service.ejecutar('solicitar', usuario='sin_correo_prueba')
@@ -222,7 +222,7 @@ class RecuperacionPostgresTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.admin.ejecutar('aprobar', id_solicitud=identificador)
         with self.conexion.cursor() as cursor:
-            cursor.execute("UPDATE usuarios SET rol='trabajador' WHERE id_usuario=%s", (self.id_admin,))
+            cursor.execute("UPDATE usuarios SET rol='caja' WHERE id_usuario=%s", (self.id_admin,))
         with self.assertRaises(PermissionError):
             self.admin.ejecutar('listar')
         self.assertEqual(self.envios.enviados, [])
@@ -369,7 +369,7 @@ class RecuperacionPostgresTests(unittest.TestCase):
                     cursor.execute(self.sql)
                     cursor.execute("INSERT INTO usuarios(usuario,password_hash,rol,correo) VALUES "
                                    "('administrador_test',%s,'administrador','admin@example.com'),"
-                                   "('solicitante_test',%s,'trabajador','persona@example.com') RETURNING id_usuario",
+                                   "('solicitante_test',%s,'caja','persona@example.com') RETURNING id_usuario",
                                    (self.password_inicial, self.password_inicial))
                     admin_id = cursor.fetchone()[0]
             creado = True

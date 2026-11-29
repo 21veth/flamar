@@ -58,7 +58,7 @@ class UsuariosUiTests(unittest.TestCase):
         self.admin = dict(id_usuario=1, usuario='admin', rol='administrador', activo=True,
                           ultimo_acceso=None, fecha_creacion=datetime.now(timezone.utc),
                           correo='admin@example.com', telefono='+51900000001')
-        self.otro = dict(self.admin, id_usuario=2, usuario='otro', rol='trabajador', activo=False,
+        self.otro = dict(self.admin, id_usuario=2, usuario='otro', rol='caja', activo=False,
                          correo='otro@example.com', telefono='+51900000002')
 
     def cargar(self):
@@ -107,11 +107,11 @@ class UsuariosUiTests(unittest.TestCase):
 
     def test_busqueda_y_filtros(self):
         self.view.buscar.setText('otro')
-        self.view.rol.setCurrentIndex(self.view.rol.findData('trabajador'))
-        self.assertEqual(self.controller.llamadas[-1], ('listar', dict(buscar='otro', rol='trabajador', activo=None)))
+        self.view.rol.setCurrentIndex(self.view.rol.findData('caja'))
+        self.assertEqual(self.controller.llamadas[-1], ('listar', dict(buscar='otro', rol='caja', activo=None)))
         self.controller.completar({'accion': 'listar', 'usuarios': []})
         self.view.estado.setCurrentIndex(self.view.estado.findData(False))
-        self.assertEqual(self.controller.llamadas[-1], ('listar', dict(buscar='otro', rol='trabajador', activo=False)))
+        self.assertEqual(self.controller.llamadas[-1], ('listar', dict(buscar='otro', rol='caja', activo=False)))
 
     def test_busqueda_al_escribir_agrupa_teclas_y_al_borrar_recupera_la_lista(self):
         self.view.buscar.setText('o')
@@ -177,7 +177,7 @@ class UsuariosUiTests(unittest.TestCase):
         dialogo.telefono.setText('+51987654321')
         dialogo.guardar_button.click()
         self.assertEqual(self.controller.llamadas[-1], ('crear', dict(
-            usuario='nuevo', rol='trabajador', activo=True,
+            usuario='nuevo', rol='caja', activo=True,
             correo='nuevo@example.com', telefono='+51987654321')))
         self.assertFalse(dialogo.guardar_button.isEnabled())
         self.controller.fallo.emit('Ese nombre de usuario ya existe.')
@@ -206,11 +206,11 @@ class UsuariosUiTests(unittest.TestCase):
         dialogo = self.view._dialogo
         self.assertFalse(hasattr(dialogo, 'contrasena'))
         self.assertFalse(hasattr(dialogo, 'confirmacion'))
-        dialogo.rol.setCurrentIndex(dialogo.rol.findData('gerente'))
+        dialogo.rol.setCurrentIndex(dialogo.rol.findData('gerente_comercial'))
         dialogo.activo.setChecked(True)
         dialogo.guardar_button.click()
         self.assertEqual(self.controller.llamadas[-1], ('modificar', dict(
-            id_usuario=2, usuario='otro', rol='gerente', activo=True,
+            id_usuario=2, usuario='otro', rol='gerente_comercial', activo=True,
             correo='otro@example.com', telefono='+51900000002')))
 
     def test_contactos_se_cargan_editan_y_muestran_sin_marcarlos_verificados(self):
@@ -394,7 +394,7 @@ class UsuariosUiTests(unittest.TestCase):
         self.assertEqual(self.controller.llamadas[-1][0], 'listar')
 
     def test_sin_acceso_para_otros_roles(self):
-        for rol in ('gerente', 'trabajador'):
+        for rol in ('gerente_comercial', 'logistica', 'almacen', 'caja', 'gerente', 'trabajador'):
             with self.assertRaises(PermissionError):
                 UsuariosView(SesionUsuario(2, 'otro', rol), controller=self.controller)
 
@@ -455,7 +455,8 @@ class UsuariosUiTests(unittest.TestCase):
         self.view.tabla.selectRow(1)
         self.assertEqual(self.view.perfil_nombre.text(), 'otro')
         self.assertIn('Inactivo', self.view.perfil_estado.text())
-        self.assertIn('Sin permisos', self.view.permisos.text())
+        self.assertIn('importaciones de ventas', self.view.permisos.text())
+        self.assertIn('Encargado de caja', self.view.perfil_rol.text())
         self.view.cargar()
         self.controller.completar({'accion': 'listar', 'usuarios': [self.otro, self.admin]})
         self.assertEqual(self.view._seleccionado()['id_usuario'], 2)

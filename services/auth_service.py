@@ -9,6 +9,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from models.sesion_usuario import SesionUsuario
 from repositories.usuario_repository import UsuarioRepository
+from config.roles import ROLES
 
 
 MENSAJE_CREDENCIALES = 'Usuario o contraseña incorrectos, o cuenta no disponible'
@@ -41,6 +42,9 @@ class AuthService:
     def autenticar(self, usuario, contrasena):
         try:
             registro = self._repositorio.obtener_por_usuario(usuario)
+        except (psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable):
+            raise ValueError('La base de datos necesita actualizar su esquema. Revisa las migraciones; '
+                             'para los roles y el primer acceso ejecuta: py -B migrar_roles.py --aplicar') from None
         except psycopg.Error:
             raise ErrorDeConexionError(MENSAJE_CONEXION) from None
 
@@ -51,6 +55,10 @@ class AuthService:
             self._hasher.verify(registro.get('password_hash') or '', contrasena)
         except (VerificationError, InvalidHashError):
             raise CredencialesInvalidasError(MENSAJE_CREDENCIALES) from None
+
+        if registro.get('rol') not in ROLES:
+            raise ValueError('La cuenta tiene un rol antiguo o no reconocido. Actualiza la base con '
+                             'py -B migrar_roles.py --aplicar y revisa su rol desde Gestión de usuarios.')
 
         if registro.get('debe_cambiar_password'):
             now = time.monotonic()

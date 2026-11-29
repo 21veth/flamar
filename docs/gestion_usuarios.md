@@ -6,7 +6,11 @@ No incluye cuentas ni contraseñas de ejemplo. La definición de usuarios y sus 
 de contacto se mantiene únicamente en `database/flamar_postgres.sql`.
 
 - Listar y buscar por usuario, correo o teléfono, filtrar por rol y estado, crear, modificar y eliminar.
-- Roles disponibles: administrador, gerente y trabajador.
+- Roles disponibles: Administrador del sistema (`administrador`), Gerente comercial
+  (`gerente_comercial`), Encargado de logística y abastecimiento (`logistica`),
+  Encargado de almacén (`almacen`) y Encargado de caja (`caja`).
+  El formulario, filtro, directorio, carnet y cabeceras usan sus nombres visibles.
+  Consulta la matriz y los comandos de actualización en [roles_permisos.md](roles_permisos.md).
 - El módulo reúne dos pestañas: **Usuarios** y **Solicitudes de contraseña**.
   Las aprobaciones y rechazos se gestionan en la segunda, con contador de pendientes.
 - Editar usuarios no permite consultar ni cambiar contraseñas, tampoco enviándolas
@@ -87,6 +91,12 @@ Para actualizar una base existente se proporciona
 `debe_cambiar_password`, sin modificar contraseñas existentes. Es idempotente.
 El esquema general sirve para crear una base nueva;
 **no debe ejecutarse de nuevo sobre una base existente con datos**.
+
+Para los cinco roles funcionales usa `py -B migrar_roles.py --aplicar`, que ejecuta
+`database/migrations/20261124_roles_funcionales.sql` con la misma configuración que
+la aplicación e incluye también la columna de primer acceso si falta. Revisa primero
+`py -B migrar_roles.py` y realiza una copia de seguridad. Cierra las sesiones antes
+de actualizar. No borra cuentas, contactos, contraseñas ni su historial.
 
 La aplicación de escritorio se conecta directamente a PostgreSQL con la configuración
 existente. Estos controles pertenecen a la aplicación, no sustituyen permisos del

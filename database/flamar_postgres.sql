@@ -21,7 +21,7 @@ CREATE TABLE usuarios (
     CONSTRAINT pk_usuarios PRIMARY KEY (id_usuario),
     CONSTRAINT uq_usuarios_usuario UNIQUE (usuario),
     CONSTRAINT ck_usuarios_rol
-        CHECK (rol IN ('administrador', 'gerente', 'trabajador')),
+        CHECK (rol IN ('administrador', 'gerente_comercial', 'logistica', 'almacen', 'caja')),
     CONSTRAINT ck_usuarios_correo CHECK (
         correo IS NULL OR (
             correo = lower(btrim(correo))

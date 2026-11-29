@@ -58,7 +58,7 @@ class UsuariosPostgresTests(unittest.TestCase):
     def crear(self, usuario='nuevo', **datos):
         self._creados += 1
         resultado = self.service.ejecutar('crear', **dict(dict(
-            usuario=usuario, rol='trabajador', activo=True,
+            usuario=usuario, rol='caja', activo=True,
             correo=f'{usuario}@example.com', telefono=f'+519{self._creados:08d}'), **datos))
         self._temporales[resultado['id_usuario']] = resultado['contrasena_temporal']
         return resultado['id_usuario']
@@ -75,11 +75,11 @@ class UsuariosPostgresTests(unittest.TestCase):
         self.assertFalse(hasattr(pendiente, 'id_usuario'))
         sesion = auth.cambiar_password_inicial(pendiente.token, 'MiClaveNueva123', 'MiClaveNueva123')
         self.assertEqual(sesion.id_usuario, nuevo)
-        self.modificar(nuevo, usuario='renombrado', rol='gerente', activo=True)
-        self.assertEqual(auth.autenticar('renombrado', 'MiClaveNueva123').rol, 'gerente')
+        self.modificar(nuevo, usuario='renombrado', rol='gerente_comercial', activo=True)
+        self.assertEqual(auth.autenticar('renombrado', 'MiClaveNueva123').rol, 'gerente_comercial')
         with self.assertRaises(CredencialesInvalidasError):
             auth.autenticar('renombrado', self._temporales[nuevo])
-        listado = self.service.ejecutar('listar', buscar='NOMB', rol='gerente', activo=True)['usuarios']
+        listado = self.service.ejecutar('listar', buscar='NOMB', rol='gerente_comercial', activo=True)['usuarios']
         self.assertEqual([u['id_usuario'] for u in listado], [nuevo])
         self.assertNotIn('password_hash', listado[0])
         self.service.ejecutar('eliminar', id_usuario=nuevo)
@@ -87,7 +87,7 @@ class UsuariosPostgresTests(unittest.TestCase):
 
     def test_desactivar_impide_login_y_editar_no_cambia_hash(self):
         nuevo = self.crear()
-        self.modificar(nuevo, usuario='nuevo', rol='trabajador', activo=False)
+        self.modificar(nuevo, usuario='nuevo', rol='caja', activo=False)
         with self.assertRaises(CredencialesInvalidasError):
             AuthService(self.repo).autenticar('nuevo', self._temporales[nuevo])
         registro = self.repo.obtener_por_usuario('nuevo')
@@ -127,7 +127,7 @@ class UsuariosPostgresTests(unittest.TestCase):
 
     def test_revocacion_de_rol_en_bd_invalida_sesion_antigua(self):
         with self.conexion.cursor() as cursor:
-            cursor.execute("UPDATE public.usuarios SET rol='trabajador' WHERE id_usuario=%s", (self.id_admin,))
+            cursor.execute("UPDATE public.usuarios SET rol='caja' WHERE id_usuario=%s", (self.id_admin,))
         with self.assertRaises(PermissionError):
             self.service.ejecutar('listar')
         with self.assertRaises(PermissionError):
@@ -179,10 +179,10 @@ class UsuariosPostgresTests(unittest.TestCase):
         self.crear(correo='nuevo@example.com')
         otro = self.crear(usuario='otro', correo='otro@example.com')
         with self.assertRaisesRegex(ValueError, 'correo'):
-            self.modificar(otro, usuario='renombrado', rol='gerente', activo=False, correo='nuevo@example.com')
+            self.modificar(otro, usuario='renombrado', rol='gerente_comercial', activo=False, correo='nuevo@example.com')
         registro = self.service.ejecutar('listar', buscar='otro')['usuarios'][0]
         self.assertEqual(registro['usuario'], 'otro')
-        self.assertEqual(registro['rol'], 'trabajador')
+        self.assertEqual(registro['rol'], 'caja')
         self.assertTrue(registro['activo'])
         self.assertEqual(registro['correo'], 'otro@example.com')
 
@@ -191,23 +191,23 @@ class UsuariosPostgresTests(unittest.TestCase):
         with self.conexion.cursor() as cursor:
             cursor.execute('UPDATE public.usuarios SET correo_verificado_en=CURRENT_TIMESTAMP, '
                            'telefono_verificado_en=CURRENT_TIMESTAMP WHERE id_usuario=%s', (nuevo,))
-        self.modificar(nuevo, usuario='nuevo', rol='gerente', activo=True,
+        self.modificar(nuevo, usuario='nuevo', rol='gerente_comercial', activo=True,
                        correo='nuevo@example.com', telefono='+51987654321')
         registro = self.service.ejecutar('listar', buscar='nuevo')['usuarios'][0]
         self.assertIsNotNone(registro['correo_verificado_en'])
-        self.modificar(nuevo, usuario='nuevo', rol='gerente', activo=True, correo='otro@example.com')
+        self.modificar(nuevo, usuario='nuevo', rol='gerente_comercial', activo=True, correo='otro@example.com')
         registro = self.service.ejecutar('listar', buscar='nuevo')['usuarios'][0]
         self.assertIsNone(registro['correo_verificado_en'])
         self.assertEqual(registro['telefono'], '+51987654321')
         self.assertIsNotNone(registro['telefono_verificado_en'])
-        self.modificar(nuevo, usuario='nuevo', rol='gerente', activo=True, telefono='+51987654322')
+        self.modificar(nuevo, usuario='nuevo', rol='gerente_comercial', activo=True, telefono='+51987654322')
         registro = self.service.ejecutar('listar', buscar='nuevo')['usuarios'][0]
         self.assertEqual(registro['telefono'], '+51987654322')
         self.assertIsNone(registro['telefono_verificado_en'])
 
     def test_edicion_sin_contactos_o_vacios_se_rechaza_sin_cambios(self):
         nuevo = self.crear(correo='nuevo@example.com', telefono='+51987654321')
-        datos = dict(id_usuario=nuevo, usuario='nuevo', rol='trabajador', activo=True)
+        datos = dict(id_usuario=nuevo, usuario='nuevo', rol='caja', activo=True)
         with self.assertRaisesRegex(ValueError, 'obligatorio'):
             self.service.ejecutar('modificar', **datos)
         with self.assertRaisesRegex(ValueError, 'obligatorio'):
@@ -218,7 +218,7 @@ class UsuariosPostgresTests(unittest.TestCase):
 
     def test_foto_perfil_persiste_se_conserva_y_se_quita(self):
         foto = 'assets/perfiles/foto-prueba.jpg'
-        nuevo = self.repo.crear(self.id_admin, 'con-foto', 'no-login', 'trabajador', True,
+        nuevo = self.repo.crear(self.id_admin, 'con-foto', 'no-login', 'caja', True,
                                 correo='foto@example.com', telefono='+51987654321', foto_perfil=foto)
         self.assertEqual(self.repo.listar(self.id_admin, 'con-foto')[0]['foto_perfil'], foto)
         self.modificar(nuevo, usuario='foto-editada')

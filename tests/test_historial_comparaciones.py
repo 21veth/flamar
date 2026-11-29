@@ -19,7 +19,7 @@ from views.import_suppliers_view import SuppliersImportTab, confirmar_borrado
 
 @pytest.fixture(scope='module')
 def aplicacion():
-    return QApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 class RepositorioFake:

@@ -17,11 +17,11 @@ class UsuariosServiceTests(unittest.TestCase):
         self.hasher.hash.return_value = 'hash_seguro'
         self.sesion = SesionUsuario(1, 'admin', 'administrador')
         self.service = UsuariosService(self.sesion, self.repo, self.hasher)
-        self.datos = dict(usuario='nuevo', rol='trabajador', activo=True,
+        self.datos = dict(usuario='nuevo', rol='caja', activo=True,
                           correo='nuevo@example.com', telefono='+51987654321')
 
     def test_no_administradores_no_pueden_hacer_ninguna_operacion(self):
-        for rol in ('gerente', 'trabajador', '', None, 'Administrador'):
+        for rol in ('gerente_comercial', 'logistica', 'almacen', 'caja', 'gerente', 'trabajador', '', None, 'Administrador'):
             servicio = UsuariosService(SesionUsuario(2, 'otro', rol), self.repo, self.hasher)
             for accion in ('listar', 'crear', 'modificar', 'eliminar'):
                 with self.subTest(rol=rol, accion=accion), self.assertRaises(PermissionError):
@@ -32,7 +32,7 @@ class UsuariosServiceTests(unittest.TestCase):
         with patch('services.usuarios_service.secrets.randbelow', return_value=1234567):
             resultado = self.service.ejecutar('crear', **self.datos)
         self.hasher.hash.assert_called_once_with('01234567')
-        self.repo.crear.assert_called_once_with(1, 'nuevo', 'hash_seguro', 'trabajador', True,
+        self.repo.crear.assert_called_once_with(1, 'nuevo', 'hash_seguro', 'caja', True,
                                                 correo='nuevo@example.com', telefono='+51987654321')
         self.assertEqual(resultado, {'accion': 'crear', 'id_usuario': 2, 'reautenticar': False,
                                      'usuario': 'nuevo', 'contrasena_temporal': '01234567'})
@@ -50,7 +50,7 @@ class UsuariosServiceTests(unittest.TestCase):
         resultado = self.service.ejecutar('modificar', **dict(self.datos, id_usuario=2))
         self.hasher.hash.assert_not_called()
         self.assertNotIn('contrasena_temporal', resultado)
-        self.repo.modificar.assert_called_once_with(1, 2, 'nuevo', 'trabajador', True,
+        self.repo.modificar.assert_called_once_with(1, 2, 'nuevo', 'caja', True,
                                                     correo='nuevo@example.com', telefono='+51987654321')
 
     def test_rechaza_contrasena_manual_incluso_por_llamada_directa(self):
@@ -71,7 +71,7 @@ class UsuariosServiceTests(unittest.TestCase):
     def test_no_se_puede_borrar_desactivar_o_degradar_a_si_mismo(self):
         with self.assertRaises(ValueError):
             self.service.ejecutar('eliminar', id_usuario=1)
-        for rol, activo in (('trabajador', True), ('gerente', True), ('administrador', False)):
+        for rol, activo in (('caja', True), ('gerente_comercial', True), ('logistica', True), ('almacen', True), ('administrador', False)):
             with self.assertRaises(ValueError):
                 self.service.ejecutar('modificar', **dict(self.datos, id_usuario=1, rol=rol, activo=activo))
         self.assertEqual(self.repo.mock_calls, [])
@@ -79,7 +79,7 @@ class UsuariosServiceTests(unittest.TestCase):
     def test_validacion_de_formulario(self):
         invalidos = (
             dict(usuario=' '), dict(usuario='a' * 101), dict(usuario='abc\n'),
-            dict(rol='invitado'), dict(activo=1),
+            dict(rol='invitado'), dict(rol='gerente'), dict(rol='trabajador'), dict(activo=1),
         )
         for invalido in invalidos:
             with self.subTest(invalido=invalido), self.assertRaises(ValueError):
@@ -96,7 +96,7 @@ class UsuariosServiceTests(unittest.TestCase):
     def test_normaliza_correo_y_telefono_al_crear(self):
         self.service.ejecutar('crear', **dict(self.datos, correo='  Persona+ventas@EXAMPLE.COM  ',
                                              telefono='+51 (987) 654-321'))
-        self.repo.crear.assert_called_once_with(1, 'nuevo', 'hash_seguro', 'trabajador', True,
+        self.repo.crear.assert_called_once_with(1, 'nuevo', 'hash_seguro', 'caja', True,
                                                 correo='persona+ventas@example.com', telefono='+51987654321')
 
     def test_contactos_obligatorios_al_crear_y_editar_incluso_si_se_omiten(self):
@@ -148,8 +148,8 @@ class UsuariosServiceTests(unittest.TestCase):
 
     def test_listar_buscar_y_filtrar(self):
         self.repo.listar.return_value = [{'id_usuario': 2, 'usuario': 'nuevo'}]
-        resultado = self.service.ejecutar('listar', buscar=' nue ', rol='trabajador', activo=False)
-        self.repo.listar.assert_called_once_with(1, 'nue', 'trabajador', False)
+        resultado = self.service.ejecutar('listar', buscar=' nue ', rol='caja', activo=False)
+        self.repo.listar.assert_called_once_with(1, 'nue', 'caja', False)
         self.assertEqual(resultado['usuarios'], self.repo.listar.return_value)
 
     def test_errores_seguros_duplicados_registros_asociados_y_conexion(self):

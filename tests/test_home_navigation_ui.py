@@ -40,6 +40,8 @@ class HomeNavigationUiTests(unittest.TestCase):
         with patch.object(HomeView, 'INTELLIGENCE_ITEMS', intelligence), \
                 patch('views.usuarios_view.UsuariosController'), \
                 patch('views.solicitudes_recuperacion_view.RecuperacionController'), \
+                patch('views.import_suppliers_view.ProveedoresImportController'), \
+                patch('views.import_suppliers_view.ComparacionesController'), \
                 patch('views.home_view.RecuperacionController'):
             home = HomeView(SesionUsuario(1, 'Usuario Prueba', rol))
         self.addCleanup(home.deleteLater)
@@ -99,7 +101,7 @@ class HomeNavigationUiTests(unittest.TestCase):
         home._recovery_received({'accion': 'notificaciones', 'ids': [], 'pendientes': 0})
         self.assertEqual(home.nav_buttons['usuarios'].notification_count, 0)
         self.assertIn('0', usuarios.tabs.tabText(1))
-        trabajador = self.home('trabajador')
+        trabajador = self.home('caja')
         self.assertIsNone(trabajador.recovery_controller)
         self.assertNotIn('usuarios', trabajador.page_views)
 
@@ -224,7 +226,7 @@ class HomeNavigationUiTests(unittest.TestCase):
         home.nav_buttons['usuarios'].click()
         usuarios = home.page_views['usuarios'].page
         usuarios._recibir({'accion': 'listar', 'usuarios': [dict(
-            id_usuario=2, usuario='persona_prueba', rol='trabajador', activo=True,
+            id_usuario=2, usuario='persona_prueba', rol='caja', activo=True,
             ultimo_acceso=None, fecha_creacion=datetime.now(timezone.utc))]})
         self.app.processEvents()
         usuarios.scroll.ensureWidgetVisible(usuarios.eliminar)
@@ -249,7 +251,7 @@ class HomeNavigationUiTests(unittest.TestCase):
         view.controller.ejecutar.assert_not_called()
         home.nav_buttons['usuarios'].click()
         view.controller.ejecutar.assert_called_once_with('listar', buscar='', rol=None, activo=None)
-        for rol in ('gerente', 'trabajador'):
+        for rol in ('gerente_comercial', 'logistica', 'almacen', 'caja'):
             home = self.home(rol)
             self.assertNotIn('usuarios', home.nav_buttons)
             self.assertNotIn('usuarios', home.page_views)

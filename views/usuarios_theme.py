@@ -59,7 +59,7 @@ class UserDelegate(QStyledItemDelegate):
                              painter.fontMetrics().elidedText(secondary, Qt.ElideRight, int(secondary_rect.width())))
         elif index.column() in (2, 3):
             is_role = index.column() == 2
-            warm = text == 'Administrador' if is_role else text == 'Activo'
+            warm = text == 'Administrador del sistema' if is_role else text == 'Activo'
             foreground, fill = ('#a33b0c', '#fff0e5') if warm else ('#62676e', '#eef0f2')
             width = min(rect.width() - 12, painter.fontMetrics().horizontalAdvance(text) + (26 if is_role else 35))
             pill = QRectF(rect.left() + 6, rect.center().y() - 13, width, 26)
@@ -71,7 +71,8 @@ class UserDelegate(QStyledItemDelegate):
                 painter.setBrush(QColor(COLORS['accent'] if warm else '#969ca4'))
                 painter.drawEllipse(QPointF(pill.left() + 12, pill.center().y()), 3, 3)
                 pill.adjust(10, 0, 0, 0)
-            painter.drawText(pill, Qt.AlignCenter, text)
+            visible = painter.fontMetrics().elidedText(text, Qt.ElideRight, max(0, int(pill.width() - 16)))
+            painter.drawText(pill, Qt.AlignCenter, visible)
         else:
             painter.setPen(QColor(COLORS['muted']))
             painter.drawText(rect.adjusted(10, 0, -6, 0), Qt.AlignVCenter, text)

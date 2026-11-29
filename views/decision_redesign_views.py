@@ -103,9 +103,12 @@ def _icon(text, color, background, size=52):
 
 
 class _Page(QWidget):
+    RECURSO = None
     """Shared scroll canvas and reference account/date header."""
 
     def __init__(self, title, subtitle, sesion, minimum_width=1160, parent=None):
+        if self.RECURSO:
+            sesion.exigir(self.RECURSO)
         super().__init__(parent)
         self.sesion = sesion
         self.setObjectName("page")
@@ -165,6 +168,7 @@ class _Page(QWidget):
 
 
 class SupplyView(_Page):
+    RECURSO = 'abastecimiento'
     PRODUCTS = (
         ("🎧", "Audífonos Bluetooth", "Tecnología", 40, 8, 15, 0, 47, "12/08/2025", "Crítica"),
         ("🎒", "Mochila escolar", "Escolar", 60, 12, 25, 20, 53, "15/08/2025", "Alta"),
@@ -240,6 +244,8 @@ class SupplyView(_Page):
         for widget in (self.product_search, self.category_filter, self.supply_priority, risk):
             tools.addWidget(widget, 1)
         generate = QPushButton("⚒   Generar plan automático", objectName="primary")
+        generate.setEnabled(self.sesion.puede('abastecimiento', 'gestionar'))
+        generate.setToolTip('Gestionar propuesta' if self.sesion.puede('abastecimiento', 'gestionar') else 'Solo consulta; el flujo de aprobación aún no está implementado')
         generate.clicked.connect(self._generate_plan)
         tools.addWidget(generate)
         layout.addLayout(tools)
@@ -341,6 +347,7 @@ class SupplyView(_Page):
         return panel
 
     def _generate_plan(self):
+        self.sesion.exigir('abastecimiento', 'gestionar')
         selected = []
         for row in range(self.table.rowCount()):
             holder = self.table.cellWidget(row, 0)
@@ -440,6 +447,8 @@ class _CategoryDonut(QWidget):
 
 
 class ReportsView(_Page):
+    RECURSO = 'reportes'
+    REPORT_AREAS = ('ventas', 'inventario', 'demanda', 'promociones', 'abastecimiento', 'tendencias')
     REPORTS = (
         ("|||", "Informe general de ventas", "Resumen completo de ventas, ingresos y\nproductos más vendidos.", PURPLE, "#efebff"),
         ("📦", "Inventario y stock crítico", "Estado de inventario, productos críticos\ny rotación de stock.", GREEN, "#e6f9f0"),
@@ -451,11 +460,15 @@ class ReportsView(_Page):
 
     def __init__(self, sesion, parent=None):
         super().__init__("Reportes", "Genera y visualiza reportes personalizados para analizar el desempeño de tu negocio.", sesion, 1200, parent)
+        self.allowed_reports = tuple(i for i, area in enumerate(self.REPORT_AREAS) if sesion.puede(f'reportes.{area}'))
+        self.selected_report = self.allowed_reports[0]
         self.content.addWidget(self._filters())
         body = QHBoxLayout()
+        self.report_layout = body
         body.setSpacing(10)
         body.addWidget(self._types())
-        body.addWidget(self._report(), 1)
+        self.report_panel = self._report()
+        body.addWidget(self.report_panel, 1)
         self.content.addLayout(body, 1)
         self.content.addLayout(self._actions())
 
@@ -465,7 +478,7 @@ class ReportsView(_Page):
         row = QHBoxLayout(panel)
         row.setContentsMargins(16, 10, 16, 10)
         fields = (
-            ("Tipo de reporte", ("Todos los reportes", "Ventas", "Inventario")),
+            ("Tipo de reporte", tuple(self.REPORTS[i][1] for i in self.allowed_reports)),
             ("Rango de fechas", ("01/08/2025 - 31/08/2025", "01/07/2025 - 31/07/2025")),
             ("Tienda", ("Todas las tiendas", "Tienda Centro", "Tienda Norte", "Tienda Sur", "Tienda Online")),
             ("Categoría", ("Todas las categorías", "Ropa", "Tecnología", "Decoración")),
@@ -483,6 +496,7 @@ class ReportsView(_Page):
             box.addWidget(combo)
             row.addLayout(box, 1)
             self.filters.append(combo)
+        self.filters[0].currentIndexChanged.connect(lambda i: self._select_report(self.allowed_reports[i]))
         generate = QPushButton("Generar reporte", objectName="primary")
         generate.clicked.connect(self._generate)
         row.addWidget(generate, alignment=Qt.AlignBottom)
@@ -498,7 +512,8 @@ class ReportsView(_Page):
         layout.addWidget(_label("Tipos de reportes", "sectionTitle"))
         layout.addWidget(_label("Selecciona un tipo de reporte para visualizar su contenido.", "small"))
         self.report_group = QButtonGroup(self)
-        for index, report in enumerate(self.REPORTS):
+        for index in self.allowed_reports:
+            report = self.REPORTS[index]
             icon, title, copy, color, background = report
             button = QPushButton(objectName="reportType")
             button.setCheckable(True)
@@ -513,12 +528,14 @@ class ReportsView(_Page):
             button.clicked.connect(lambda checked=False, i=index: self._select_report(i))
             self.report_group.addButton(button, index)
             layout.addWidget(button)
-            if index == 0:
+            if index == self.selected_report:
                 button.setChecked(True)
         layout.addStretch()
         return panel
 
     def _report(self):
+        if self.REPORT_AREAS[self.selected_report] != 'ventas':
+            return self._scoped_report()
         panel = _panel(name="panel")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(14, 12, 14, 10)
@@ -553,6 +570,29 @@ class ReportsView(_Page):
         tables.addWidget(self._products_table(), 1)
         tables.addWidget(self._stores_table(), 1)
         layout.addLayout(tables)
+        return panel
+
+    def _scoped_report(self):
+        area = self.REPORT_AREAS[self.selected_report]
+        self.sesion.exigir(f'reportes.{area}')
+        panel = _panel(name='panel')
+        layout = QVBoxLayout(panel)
+        self.report_title = _label(self.REPORTS[self.selected_report][1], 'reportTitle')
+        layout.addWidget(self.report_title)
+        layout.addWidget(_label('Vista demostrativa del área autorizada. No genera ni exporta datos reales todavía.', 'muted'))
+        headers, rows = {
+            'inventario': (('Producto', 'Existencias', 'Stock mínimo', 'Estado'),
+                          (('Mochila escolar', '18', '25', 'Stock bajo'), ('Cuaderno', '120', '40', 'Disponible'))),
+            'demanda': (('Producto', 'Demanda estimada', 'Horizonte'),
+                        (('Mochila escolar', '150', '30 días'), ('Decoración', '100', '30 días'))),
+            'promociones': (('Campaña', 'Periodo', 'Acción'),
+                            (('Regreso a clases', 'Agosto', 'Evaluar campaña'),)),
+            'abastecimiento': (('Producto', 'Cantidad sugerida', 'Prioridad'),
+                               (('Mochila escolar', '132', 'Alta'), ('Decoración', '88', 'Alta'))),
+            'tendencias': (('Área', 'Fuente'), (('Tendencias del mercado', 'Consultar Radar de tendencias para señales reales'),)),
+        }[area]
+        layout.addWidget(self._small_table('Resumen del área · Ejemplo', headers, rows))
+        layout.addStretch()
         return panel
 
     @staticmethod
@@ -645,17 +685,30 @@ class ReportsView(_Page):
         return row
 
     def _select_report(self, index):
-        self.report_title.setText(self.REPORTS[index][1])
+        if index not in self.allowed_reports:
+            raise PermissionError('Tu rol no permite consultar este reporte.')
+        self.selected_report = index
+        anterior = self.report_panel
+        self.report_panel = self._report()
+        self.report_layout.replaceWidget(anterior, self.report_panel)
+        anterior.deleteLater()
+        self.report_group.button(index).setChecked(True)
+        self.filters[0].blockSignals(True)
+        self.filters[0].setCurrentIndex(self.allowed_reports.index(index))
+        self.filters[0].blockSignals(False)
 
     def _generate(self):
+        self.sesion.exigir(f'reportes.{self.REPORT_AREAS[self.selected_report]}', 'generar')
         QMessageBox.information(self, "Reporte generado", f"{self.report_title.text()} actualizado con los filtros seleccionados.")
 
     def _export(self, name, extension):
+        self.sesion.exigir(f'reportes.{self.REPORT_AREAS[self.selected_report]}', 'exportar')
         path, _ = QFileDialog.getSaveFileName(self, f"Exportar {name}", str(Path.home() / f"reporte_flamar.{extension}"), f"{name} (*.{extension})")
         if path:
             QMessageBox.information(self, "Exportación", f"El reporte se exportará en:\n{path}")
 
     def _print(self):
+        self.sesion.exigir(f'reportes.{self.REPORT_AREAS[self.selected_report]}', 'exportar')
         printer = QPrinter(QPrinter.HighResolution)
         dialog = QPrintDialog(printer, self)
         dialog.setWindowTitle("Imprimir reporte")

@@ -10,6 +10,7 @@ from controllers.usuarios_controller import UsuariosController
 from views.tabla_paginada import TablaPaginada
 from views.confirmacion_dialog import ConfirmacionDialog
 from services.usuarios_service import ROLES, UsuariosService
+from config.roles import RESUMEN_ROLES, nombre_rol
 from utils.fotos_perfil import leer_foto
 from views.avatar_usuario import AvatarUsuario
 from views.usuarios_theme import COLORS, DIALOG_STYLE, USERS_STYLE, UserDelegate, initials
@@ -97,11 +98,14 @@ class UsuarioDialog(QDialog):
         self.usuario.textChanged.connect(lambda text: self.foto.setText(initials(text)))
         self.rol = QComboBox()
         for rol in ROLES:
-            self.rol.addItem(rol.capitalize(), rol)
+            self.rol.addItem(nombre_rol(rol), rol)
         self.activo = QCheckBox('Cuenta activa')
         self.activo.setChecked(True)
         form.addRow('Usuario', self.usuario)
         form.addRow('Rol', self.rol)
+        self.resumen_rol = _label('', 'note', True)
+        self.rol.currentIndexChanged.connect(self._mostrar_permisos)
+        form.addRow('Permisos', self.resumen_rol)
         form.addRow('Estado', self.activo)
         fields.addLayout(form)
         fields.addWidget(_rule())
@@ -134,7 +138,8 @@ class UsuarioDialog(QDialog):
                 self.activo.setEnabled(False)
                 fields.addWidget(_label('Tu acceso está protegido. Al guardar tu cuenta deberás volver a iniciar sesión.', 'note', True))
         else:
-            self.rol.setCurrentIndex(self.rol.findData('trabajador'))
+            self.rol.setCurrentIndex(self.rol.findData('caja'))
+        self._mostrar_permisos()
         fields.addStretch()
         self.error = _label('', 'error', wrap=True)
         self.error.hide()
@@ -150,6 +155,9 @@ class UsuarioDialog(QDialog):
         botones.addWidget(self.cancelar)
         botones.addWidget(self.guardar_button)
         layout.addLayout(botones)
+
+    def _mostrar_permisos(self, *_):
+        self.resumen_rol.setText(RESUMEN_ROLES.get(self.rol.currentData(), 'Selecciona un rol válido.'))
 
     def _seleccionar_foto(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Elegir foto de perfil', '',
@@ -366,7 +374,7 @@ class UsuariosView(QWidget):
         self.rol = QComboBox()
         self.rol.addItem('Todos los roles', None)
         for rol in ROLES:
-            self.rol.addItem(rol.capitalize(), rol)
+            self.rol.addItem(nombre_rol(rol), rol)
         self.estado = QComboBox()
         for texto, valor in (('Todos los estados', None), ('Activos', True), ('Inactivos', False)):
             self.estado.addItem(texto, valor)
@@ -392,7 +400,7 @@ class UsuariosView(QWidget):
         self.tabla.verticalHeader().setDefaultSectionSize(70)
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tabla.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        for column, width in ((2, 140), (3, 96), (4, 146)):
+        for column, width in ((2, 220), (3, 96), (4, 146)):
             self.tabla.horizontalHeader().setSectionResizeMode(column, QHeaderView.Fixed)
             self.tabla.setColumnWidth(column, width)
         self.tabla.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
@@ -498,14 +506,13 @@ class UsuariosView(QWidget):
             self.perfil_avatar.setText(initials(registro['usuario']))
             self.perfil_nombre.setText(registro['usuario'])
             propio = registro['id_usuario'] == self.sesion.id_usuario
-            self.perfil_rol.setText(f'{registro["rol"].capitalize()}  ·  {"Tu cuenta" if propio else "#" + str(registro["id_usuario"])}')
+            self.perfil_rol.setText(f'{nombre_rol(registro["rol"])}  ·  {"Tu cuenta" if propio else "#" + str(registro["id_usuario"])}')
             self.perfil_estado.setText('●  Activo' if registro['activo'] else '○  Inactivo')
             self.perfil_acceso.setText(self._fecha(registro['ultimo_acceso']) if registro['ultimo_acceso'] else 'Sin accesos registrados')
             self.perfil_creacion.setText(self._fecha(registro['fecha_creacion']))
             self.perfil_correo.setText(registro.get('correo') or 'Sin registrar')
             self.perfil_telefono.setText(registro.get('telefono') or 'Sin registrar')
-            self.permisos.setText('✓  Puede gestionar usuarios y sus roles.' if registro['rol'] == 'administrador'
-                                 else '—  Sin permisos de gestión de usuarios.')
+            self.permisos.setText(RESUMEN_ROLES.get(registro['rol'], 'Rol no reconocido; revisa la migración.'))
             self.perfil_nota.setText('Tu cuenta está protegida: no puedes eliminarla, desactivarla ni quitarte el rol de administrador.' if propio
                                     else 'Para conservar su historial, puedes desactivar la cuenta desde Editar.')
         else:
@@ -586,11 +593,13 @@ class UsuariosView(QWidget):
             self.tabla.setRowCount(0)
             for fila, usuario in enumerate(usuarios):
                 self.tabla.insertRow(fila)
-                valores = (usuario['id_usuario'], usuario['usuario'], usuario['rol'].capitalize(),
+                valores = (usuario['id_usuario'], usuario['usuario'], nombre_rol(usuario['rol']),
                            'Activo' if usuario['activo'] else 'Inactivo',
                            self._fecha(usuario['ultimo_acceso']), self._fecha(usuario['fecha_creacion']))
                 for columna, valor in enumerate(valores):
                     item = QTableWidgetItem(str(valor))
+                    if columna == 2:
+                        item.setToolTip(nombre_rol(usuario['rol']))
                     if columna == 0:
                         item.setData(Qt.UserRole, usuario)
                     self.tabla.setItem(fila, columna, item)

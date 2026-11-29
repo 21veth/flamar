@@ -150,10 +150,13 @@ def _estado_visible(estado):
 
 
 class HistorialIngresosView(QWidget):
-    def __init__(self, controlador=None, parent=None):
+    def __init__(self, controlador=None, parent=None, sesion=None):
+        self.sesion = sesion if sesion is not None else getattr(controlador, 'sesion', None)
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario')
         super().__init__(parent, objectName='historialIngresos')
         self.setStyleSheet(IMPORT_STYLES + HISTORIAL_STYLES)
-        self.controlador = controlador or IngresosInventarioController()
+        self.controlador = controlador or IngresosInventarioController(sesion=self.sesion)
         self.controlador.listado.connect(self._al_listar)
         self.controlador.detalle_consultado.connect(self._al_detalle)
         self.controlador.fallo.connect(self._al_fallo)
@@ -220,6 +223,8 @@ class HistorialIngresosView(QWidget):
         self.fecha.dateChanged.connect(self.recargar)
 
     def recargar(self):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario')
         self.estado_texto.setText('')
         self.controlador.listar(
             busqueda=self.busqueda.text(),
@@ -307,6 +312,8 @@ class HistorialIngresosView(QWidget):
         self.tabla.resizeRowsToContents()
 
     def _ver(self, indice):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario')
         try:
             ingreso = self.ingresos[indice]
         except IndexError:

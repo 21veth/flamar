@@ -27,7 +27,7 @@ class AuthPrimerAccesoTests(unittest.TestCase):
 
     def setUp(self):
         self.repo = MagicMock()
-        self.registro = dict(id_usuario=2, usuario='persona', rol='trabajador', activo=True,
+        self.registro = dict(id_usuario=2, usuario='persona', rol='caja', activo=True,
                              password_hash=self.temporal_hash, debe_cambiar_password=True)
         self.repo.obtener_por_usuario.side_effect = lambda _: dict(self.registro)
         self.repo.completar_password_inicial.side_effect = self._completar
@@ -55,11 +55,11 @@ class AuthPrimerAccesoTests(unittest.TestCase):
 
     def test_cambio_canjes_unicos_y_clave_temporal_deja_de_funcionar(self):
         pendiente = self.pendiente()
-        self.registro.update(usuario='nombre-actual', rol='gerente')
+        self.registro.update(usuario='nombre-actual', rol='gerente_comercial')
         sesion = self.service.cambiar_password_inicial(pendiente.token, 'MiClaveNueva123', 'MiClaveNueva123')
         self.assertIsInstance(sesion, SesionUsuario)
         self.assertEqual(sesion.usuario, 'nombre-actual')
-        self.assertEqual(sesion.rol, 'gerente')
+        self.assertEqual(sesion.rol, 'gerente_comercial')
         self.assertFalse(self.registro['debe_cambiar_password'])
         self.assertTrue(self.hasher.verify(self.registro['password_hash'], 'MiClaveNueva123'))
         with self.assertRaises(CredencialesInvalidasError):
@@ -158,9 +158,9 @@ class PrimerAccesoUiTests(unittest.TestCase):
 
     def setUp(self):
         repo = MagicMock()
-        repo.obtener_por_usuario.return_value = dict(id_usuario=2, usuario='persona', rol='trabajador',
+        repo.obtener_por_usuario.return_value = dict(id_usuario=2, usuario='persona', rol='caja',
             activo=True, password_hash=self.temporal_hash, debe_cambiar_password=True)
-        repo.completar_password_inicial.return_value = dict(id_usuario=2, usuario='persona', rol='trabajador')
+        repo.completar_password_inicial.return_value = dict(id_usuario=2, usuario='persona', rol='caja')
         self.service = AuthService(repo)
         self.login = LoginView(self.service)
         self.home_patch = patch('views.login_view.HomeView', side_effect=_HomePrueba)

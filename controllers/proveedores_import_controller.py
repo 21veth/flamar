@@ -3,6 +3,7 @@
 from PySide6.QtCore import QObject, Signal
 
 from services.importacion_proveedores_service import ImportacionProveedoresService
+from services.acceso_service import ServicioAutorizado, OPERACIONES_PROVEEDORES
 
 
 class ProveedoresImportController(QObject):
@@ -19,9 +20,11 @@ class ProveedoresImportController(QObject):
     resumen_consultado = Signal(object)
     fallo_registrado = Signal(object)
 
-    def __init__(self, servicio=None, parent=None):
+    def __init__(self, servicio=None, parent=None, sesion=None):
         super().__init__(parent)
         self._servicio = servicio if servicio is not None else ImportacionProveedoresService()
+        if sesion is not None:
+            self._servicio = ServicioAutorizado(self._servicio, sesion, 'importar.proveedores', OPERACIONES_PROVEEDORES)
 
     def preparar(self, rutas, id_usuario=None):
         return self._ejecutar(

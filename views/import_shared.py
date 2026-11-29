@@ -599,8 +599,13 @@ class ImportTab(QWidget):
     METRICS = ()
     STEP_TITLES = ('Seleccionar archivo', 'Validar datos', 'Procesar datos')
     PREVIEW_HEIGHT = 286
+    RECURSO = None
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, sesion=None):
+        if sesion is not None:
+            self.sesion = sesion
+        if self.RECURSO and getattr(self, 'sesion', None) is not None:
+            self.sesion.exigir(self.RECURSO, 'gestionar')
         super().__init__(parent, objectName='importTab')
         self.setStyleSheet(IMPORT_STYLES)
         self.data = None
@@ -772,6 +777,7 @@ class ImportTab(QWidget):
         self.on_data_loaded(sample, is_sample=True)
 
     def choose_file(self):
+        self._exigir_importacion()
         path, _ = QFileDialog.getOpenFileName(
             self,
             'Seleccionar archivo de datos',
@@ -782,6 +788,7 @@ class ImportTab(QWidget):
             self.load_file(path)
 
     def load_file(self, path):
+        self._exigir_importacion()
         try:
             data = read_table_file(path)
         except ImportFileError as exc:
@@ -829,6 +836,7 @@ class ImportTab(QWidget):
         FullViewDialog(self.window(), self.TITLE, self.data.headers, self.data.rows).exec()
 
     def validate_file(self):
+        self._exigir_importacion()
         if self.data is None:
             QMessageBox.information(
                 self, 'Sin archivo', 'Selecciona un archivo antes de validar.'
@@ -854,6 +862,7 @@ class ImportTab(QWidget):
             )
 
     def process_file(self):
+        self._exigir_importacion()
         if self.data is None:
             return
         self.set_step(3)
@@ -876,6 +885,11 @@ class ImportTab(QWidget):
             f'{summary}\n\n{details}\n\n'
             'Esta es una demostracion: no se guardo nada en la base de datos.',
         )
+
+
+    def _exigir_importacion(self):
+        if self.RECURSO and getattr(self, 'sesion', None) is not None:
+            self.sesion.exigir(self.RECURSO, 'gestionar')
 
 
 # ---------------------------------------------------------------------------

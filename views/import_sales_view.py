@@ -14,6 +14,7 @@ from views.import_shared import (
 
 
 class SalesImportTab(ImportTab):
+    RECURSO = 'importar.ventas'
     TITLE = 'Importar datos de ventas'
     SUBTITLE = 'Carga el historial de ventas por producto desde Excel o CSV.'
 

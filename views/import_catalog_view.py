@@ -9,7 +9,9 @@ from views.import_shared import IMPORT_STYLES
 class CatalogImportTab(QWidget):
     TITLE = 'Catalogo estacional'
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, sesion=None):
+        if sesion is not None:
+            sesion.exigir('importar.catalogo', 'gestionar')
         super().__init__(parent, objectName='importTab')
         self.setStyleSheet(IMPORT_STYLES)
         layout = QVBoxLayout(self)

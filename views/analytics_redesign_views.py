@@ -75,8 +75,13 @@ class _Header(QWidget):
 
 
 class _Page(QWidget):
+    RECURSO = None
+
     def __init__(self, title, sesion, subtitle='', greeting='', date='01/08/2025 - 31/08/2025', parent=None):
+        if self.RECURSO:
+            sesion.exigir(self.RECURSO)
         super().__init__(parent)
+        self.sesion = sesion
         self.setObjectName('analyticsPage')
         self.setStyleSheet(_STYLES)
         outer = QVBoxLayout(self)
@@ -251,6 +256,7 @@ class _ForecastChart(QWidget):
 
 
 class SegmentationView(_Page):
+    RECURSO = 'segmentacion'
     SEGMENTS = (
         ('Compradores recurrentes', 'Alta frecuencia de compra, ticket promedio elevado y\nfidelidad a categorías clave.', '28% del total', PURPLE, 'CR'),
         ('Sensibles a promociones', 'Aumentan significativamente sus compras ante\npromociones y descuentos.', '24% del total', GREEN, 'SP'),
@@ -355,6 +361,7 @@ class SegmentationView(_Page):
 
 
 class PurchasePatternsView(_Page):
+    RECURSO = 'patrones'
     ROWS = (
         ('1', 'MS   Mochila escolar', 'CU   Cuaderno universitario', '18.2%', '72.3%', 'Alta', 'Ver detalles'),
         ('2', 'KP   Playera K-pop', 'ST   Sticker K-pop', '15.6%', '68.1%', 'Alta', 'Ver detalles'),
@@ -451,6 +458,7 @@ class PurchasePatternsView(_Page):
 
 
 class DemandView(_Page):
+    RECURSO = 'demanda'
     PRODUCTS = (
         ('DH   Decoración\nHalloween', '32,400', '87%', 'Medio', 'Aumentar\ninventario'),
         ('AN   Árbol de Navidad', '28,600', '82%', 'Medio', 'Preparar\ncampaña'),
@@ -494,6 +502,8 @@ class DemandView(_Page):
             grid.addWidget(combo, 1, col)
             grid.setColumnStretch(col, 1)
         self.update_button = QPushButton('Actualizar estimación', objectName='primaryButton')
+        self.update_button.setEnabled(self.sesion.puede('demanda', 'generar'))
+        self.update_button.setToolTip('Generar estimación' if self.sesion.puede('demanda', 'generar') else 'Tu rol solo permite consultar estimaciones existentes')
         self.update_button.clicked.connect(self._update_estimate)
         grid.addWidget(self.update_button, 1, 3)
         self.update_status = QLabel('', objectName='status')
@@ -541,6 +551,7 @@ class DemandView(_Page):
         return card
 
     def _update_estimate(self):
+        self.sesion.exigir('demanda', 'generar')
         self.update_button.setEnabled(False)
         self.update_button.setText('Actualizando...')
         self.update_status.setText(f'Estimación actualizada para {self.demand_filters[0].currentText()}')

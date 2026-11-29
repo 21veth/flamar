@@ -34,6 +34,7 @@ from services.importacion_inventarios_pg import (
     PersistenciaPostgresIngresos,
 )
 from services.importacion_inventarios_service import ImportacionIngresosService
+from services.acceso_service import ServicioAutorizado, OPERACIONES_INVENTARIO
 from views.import_shared import (
     IMPORT_STYLES,
     FileDropZone,
@@ -134,6 +135,8 @@ class InventoryImportTab(ImportTab):
 
     def __init__(self, parent=None, sesion=None, servicio=None):
         self.sesion = sesion
+        if sesion is not None:
+            sesion.exigir('importar.inventario', 'gestionar')
         if servicio is None:
             contexto = ContextoPostgresIngresos()
             servicio = ImportacionIngresosService(
@@ -141,6 +144,8 @@ class InventoryImportTab(ImportTab):
                 persistencia=PersistenciaPostgresIngresos(contexto=contexto),
             )
         self.servicio = servicio
+        if sesion is not None:
+            self.servicio = ServicioAutorizado(servicio, sesion, 'importar.inventario', OPERACIONES_INVENTARIO)
         super().__init__(parent)
         self.setStyleSheet(IMPORT_STYLES + INVENTORY_STYLES)
         self.archivo = None

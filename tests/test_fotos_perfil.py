@@ -79,7 +79,7 @@ class FotosPerfilTests(unittest.TestCase):
         repo, hasher = MagicMock(), MagicMock()
         repo.crear.return_value = 2
         service = UsuariosService(SesionUsuario(1, 'admin', 'administrador'), repo, hasher, self.fotos)
-        datos = dict(usuario='nuevo', rol='trabajador', activo=True,
+        datos = dict(usuario='nuevo', rol='caja', activo=True,
                      correo='nuevo@example.com', telefono='+51987654321', foto_perfil=str(self.original))
         service.ejecutar('crear', **datos)
         reference = repo.crear.call_args.kwargs['foto_perfil']
@@ -96,7 +96,7 @@ class FotosPerfilTests(unittest.TestCase):
         fotos = MagicMock()
         service = UsuariosService(SesionUsuario(1, 'admin', 'administrador'), MagicMock(), MagicMock(), fotos)
         with self.assertRaisesRegex(ValueError, 'obligatorio'):
-            service.ejecutar('crear', usuario='nuevo', rol='trabajador', activo=True,
+            service.ejecutar('crear', usuario='nuevo', rol='caja', activo=True,
                              foto_perfil=str(self.original))
         fotos.preparar.assert_not_called()
 

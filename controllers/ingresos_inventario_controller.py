@@ -1,6 +1,7 @@
 from PySide6.QtCore import QObject, Signal
 
 from services.importacion_inventarios_service import ImportacionIngresosService
+from services.acceso_service import ServicioAutorizado, OPERACIONES_INVENTARIO
 
 
 class IngresosInventarioController(QObject):
@@ -8,9 +9,16 @@ class IngresosInventarioController(QObject):
     detalle_consultado = Signal(object)
     fallo = Signal(str)
 
-    def __init__(self, servicio=None, parent=None):
+    def __init__(self, servicio=None, parent=None, sesion=None):
+        if sesion is not None:
+            sesion.exigir('importar.inventario')
         super().__init__(parent)
+        self.sesion = sesion
         self._servicio = servicio if servicio is not None else ImportacionIngresosService()
+        if sesion is not None:
+            self._servicio = ServicioAutorizado(
+                self._servicio, sesion, 'importar.inventario', OPERACIONES_INVENTARIO,
+            )
 
     def listar(self, busqueda='', proveedor='', estado='', fecha=''):
         return self._ejecutar(

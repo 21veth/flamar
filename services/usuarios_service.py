@@ -7,9 +7,7 @@ from argon2 import PasswordHasher
 
 from repositories.usuario_repository import UsuarioRepository
 from utils.fotos_perfil import FotosPerfil
-
-
-ROLES = ('administrador', 'gerente', 'trabajador')
+from config.roles import ROLES
 
 
 class UsuariosService:
@@ -141,6 +139,10 @@ class UsuariosService:
             raise ValueError('Ese nombre de usuario ya existe. Elige otro.') from None
         except psycopg.errors.UndefinedColumn:
             raise ValueError('La tabla usuarios no coincide con database/flamar_postgres.sql. Revisa las columnas de la base configurada.') from None
+        except psycopg.errors.CheckViolation as error:
+            if error.diag.constraint_name in ('ck_usuarios_rol', 'usuarios_rol_check'):
+                raise ValueError('Actualiza los roles de PostgreSQL con: py -B migrar_roles.py --aplicar') from None
+            raise ValueError('Los datos no cumplen las restricciones de la base de datos.') from None
         except psycopg.errors.ForeignKeyViolation:
             raise ValueError('Este usuario tiene registros asociados y no se puede eliminar. Puedes desactivar su cuenta.') from None
         except psycopg.Error:

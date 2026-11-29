@@ -1,6 +1,7 @@
 import os
 from datetime import date, datetime
 from decimal import Decimal
+from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -249,6 +250,8 @@ def test_inventario_tiene_dos_segmentos_y_recarga_tras_guardar(aplicacion):
 
 
 def test_importar_datos_permite_scroll_vertical(aplicacion):
-    vista = ImportDataView(SesionUsuario(1, 'Usuario Prueba', 'administrador'))
+    with patch('views.import_suppliers_view.ProveedoresImportController'), \
+            patch('views.import_suppliers_view.ComparacionesController'):
+        vista = ImportDataView(SesionUsuario(1, 'Usuario Prueba', 'administrador'))
 
     assert vista.scroll.verticalScrollBarPolicy() == Qt.ScrollBarAsNeeded

@@ -485,6 +485,8 @@ class SuppliersImportTab(QWidget):
     SUBTITLE = 'Carga una cotización por proveedor y decide con base en precios, stock y condiciones.'
 
     def __init__(self, parent=None, sesion=None):
+        if sesion is not None:
+            sesion.exigir('importar.proveedores', 'gestionar')
         super().__init__(parent)
         self.setStyleSheet(IMPORT_STYLES + SUPPLIER_STYLES + RESULT_STYLES)
         self._sesion = sesion
@@ -520,9 +522,9 @@ class SuppliersImportTab(QWidget):
             persistencia=PersistenciaPostgres(),
             resultados=ResultadoImportacionRepository(),
         )
-        self._controller = ProveedoresImportController(servicio=servicio, parent=self)
+        self._controller = ProveedoresImportController(servicio=servicio, parent=self, sesion=sesion)
         self._comparaciones_controller = ComparacionesController(
-            servicio=ComparacionService(ComparacionRepository()), parent=self
+            servicio=ComparacionService(ComparacionRepository()), parent=self, sesion=sesion
         )
         self._controller.preparada.connect(self._al_preparar)
         self._controller.validada.connect(self._al_validar)
