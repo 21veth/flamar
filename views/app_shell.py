@@ -234,6 +234,7 @@ class AppShell(QWidget):
             self.page_indexes[key] = self.pages.count() - 1
         for label, key, _, _ in self._page_items():
             self.page_labels[key] = label
+        self._conectar_inventario()
         root.addWidget(self.pages, 1)
         self._recovery_known = set()
         self._recovery_count = 0
@@ -362,6 +363,39 @@ class AppShell(QWidget):
         self.setWindowTitle(f"Zeyver · {self.page_labels[key]}")
         if key == 'usuarios':
             self.page_views[key].page.activar()
+        if key in ('productos', 'dashboard'):
+            self._refresh_inventory()
+
+    def _conectar_inventario(self):
+        self._inventory_timer = QTimer(self)
+        self._inventory_timer.setInterval(30000)
+        self._inventory_timer.timeout.connect(self._refresh_visible_inventory)
+        productos = self.page_views.get('productos')
+        dashboard = self.page_views.get('dashboard')
+        importar = self.page_views.get('importar')
+        if productos and isinstance(productos.page, ProductsView):
+            if dashboard and isinstance(dashboard.page, DashboardView):
+                productos.page.stock_actualizado.connect(dashboard.page.actualizar_inventario)
+            productos.page.registrar_ingreso.connect(self._ir_ingreso)
+            if importar and isinstance(importar.page, ImportDataView):
+                importar.page.inventario_actualizado.connect(self._refresh_inventory)
+
+    def _refresh_inventory(self):
+        productos = self.page_views.get('productos')
+        if productos and isinstance(productos.page, ProductsView):
+            productos.page.recargar()
+
+    def _refresh_visible_inventory(self):
+        if self.isVisible() and any(
+            self.pages.currentWidget() is self.page_views.get(key)
+            for key in ('dashboard', 'productos')
+        ):
+            self._refresh_inventory()
+
+    def _ir_ingreso(self):
+        self.sesion.exigir('importar.inventario', 'gestionar')
+        self._show_page('importar')
+        self.page_views['importar'].page._select_type(1)
 
     def _apply_dashboard_theme(self, enabled=True):
         """Compatibilidad: la marca Zeyver se aplica siempre, en cualquier módulo."""
@@ -429,6 +463,8 @@ class AppShell(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._inventory_timer.start()
+        QTimer.singleShot(0, self._refresh_visible_inventory)
         if self.recovery_controller:
             self._recovery_timer.start()
             QTimer.singleShot(0, self._refresh_recovery)
@@ -437,6 +473,7 @@ class AppShell(QWidget):
             self._set_sidebar_collapsed(self.width() < 1500)
 
     def closeEvent(self, event):
+        self._inventory_timer.stop()
         self._recovery_timer.stop()
         super().closeEvent(event)
 

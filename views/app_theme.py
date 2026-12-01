@@ -4,9 +4,9 @@ import colorsys
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QRectF
-from PySide6.QtGui import QPainter, QPixmap
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QEvent, QObject, QRectF
+from PySide6.QtGui import QColor, QPainter, QPalette, QPixmap
+from PySide6.QtWidgets import QApplication, QAbstractItemView, QComboBox, QStyledItemDelegate, QWidget
 
 
 LOGO_PATH = Path(__file__).resolve().parents[1] / 'assets' / 'images' / 'logo.png'
@@ -42,9 +42,114 @@ APP_PALETTE = {
     'danger_bg': '#fff0f0',
     'warning': '#a85a12',
     'warning_bg': '#fff2e4',
+    'stock_warning': '#806018',
+    'stock_warning_bg': '#fff6d8',
 }
 
 FONT_FAMILY = '"Segoe UI Variable", "Segoe UI"'
+
+
+COMBO_POPUP_STYLESHEET = f'''
+QAbstractItemView {{
+    background: {APP_PALETTE['surface']}; color: {APP_PALETTE['ink']};
+    border: 1px solid {APP_PALETTE['border']}; border-radius: 6px;
+    outline: 0; padding: 4px;
+    selection-background-color: #ffdbc2; selection-color: {APP_PALETTE['ink']};
+}}
+QAbstractItemView::item {{
+    background: {APP_PALETTE['surface']}; color: {APP_PALETTE['ink']};
+    min-height: 26px; padding: 5px 10px; border: none; border-radius: 4px;
+}}
+QAbstractItemView::item:hover {{
+    background: {APP_PALETTE['warm']}; color: {APP_PALETTE['ink']};
+}}
+QAbstractItemView::item:selected {{
+    background: #ffdbc2; color: {APP_PALETTE['ink']};
+}}
+QAbstractItemView::item:disabled {{
+    background: {APP_PALETTE['surface']}; color: {APP_PALETTE['muted']};
+}}
+'''
+
+
+def _combo_palette(original):
+    palette = QPalette(original)
+    colores = {
+        QPalette.Base: APP_PALETTE['surface'],
+        QPalette.Window: APP_PALETTE['surface'],
+        QPalette.Button: APP_PALETTE['surface'],
+        QPalette.Text: APP_PALETTE['ink'],
+        QPalette.WindowText: APP_PALETTE['ink'],
+        QPalette.ButtonText: APP_PALETTE['ink'],
+        QPalette.Highlight: '#ffdbc2',
+        QPalette.HighlightedText: APP_PALETTE['ink'],
+    }
+    for grupo in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+        for rol, color in colores.items():
+            palette.setColor(grupo, rol, QColor(color))
+    for rol in (QPalette.Text, QPalette.WindowText, QPalette.ButtonText):
+        palette.setColor(QPalette.Disabled, rol, QColor(APP_PALETTE['muted']))
+    return palette
+
+
+class _ComboThemeFilter(QObject):
+    """Corrige solo combos y sus popups, incluidos diálogos creados más tarde."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self._configurando = False
+
+    def configurar(self, combo):
+        if self._configurando:
+            return
+        self._configurando = True
+        try:
+            combo.setPalette(_combo_palette(combo.palette()))
+            vista = combo.view()
+            # El delegado de menú nativo puede ignorar los colores de ::item
+            # y heredar el tema oscuro de Windows. Se respetan delegados propios.
+            delegado = vista.itemDelegate()
+            if delegado.metaObject().className() in ('QComboMenuDelegate', 'QComboBoxDelegate'):
+                vista.setItemDelegate(QStyledItemDelegate(vista))
+            if vista.styleSheet() != COMBO_POPUP_STYLESHEET:
+                vista.setStyleSheet(COMBO_POPUP_STYLESHEET)
+            vista.setMouseTracking(True)
+            palette = _combo_palette(vista.palette())
+            vista.setPalette(palette)
+            vista.viewport().setPalette(palette)
+            contenedor = vista.parentWidget()
+            if contenedor is not None and contenedor.metaObject().className() == 'QComboBoxPrivateContainer':
+                contenedor.setPalette(palette)
+        finally:
+            self._configurando = False
+
+    def eventFilter(self, objeto, evento):
+        if self._configurando:
+            return False
+        if isinstance(objeto, QComboBox) and evento.type() in (QEvent.Polish, QEvent.Show):
+            self.configurar(objeto)
+        elif isinstance(objeto, QAbstractItemView) and evento.type() == QEvent.Show:
+            padre = objeto.parentWidget()
+            while padre is not None and not isinstance(padre, QComboBox):
+                padre = padre.parentWidget()
+            if padre is not None and padre.view() is objeto:
+                self.configurar(padre)
+        return False
+
+
+def install_filter_theme(app=None):
+    """Instalación única; no cambia modelos, índices, señales ni permisos."""
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    if getattr(app, '_zeyver_filter_theme', None) is None:
+        filtro = _ComboThemeFilter(app)
+        app._zeyver_filter_theme = filtro
+        app.installEventFilter(filtro)
+        for widget in app.allWidgets():
+            if isinstance(widget, QComboBox):
+                filtro.configurar(widget)
+
 
 APP_STYLESHEET = '''
 QWidget { font-family: "Segoe UI Variable", "Segoe UI"; }
@@ -121,6 +226,7 @@ _ZEYVER_KEEP = {
     '#fff0f0', '#ffe5ed', '#e5f4eb', '#176d47', '#b63738', '#a85a12',
     '#94350b', '#a64716', '#b83e0b', '#8c2e08', '#9d390c', '#ffdbc2',
     '#ffad70', '#d13a00', '#d4d7dc', '#dbe5f3',
+    '#806018', '#fff6d8',
 }
 
 _BORDERS = {
@@ -255,6 +361,7 @@ def zeyver_stylesheet(stylesheet):
 
 def apply_theme(widget):
     """Aplica el tema a un widget ya construido y a sus descendientes."""
+    install_filter_theme()
     stylesheet = widget.styleSheet()
     if stylesheet:
         widget.setStyleSheet(zeyver_stylesheet(stylesheet))
@@ -262,6 +369,8 @@ def apply_theme(widget):
         child_stylesheet = child.styleSheet()
         if child_stylesheet:
             child.setStyleSheet(zeyver_stylesheet(child_stylesheet))
+    for combo in widget.findChildren(QComboBox):
+        QApplication.instance()._zeyver_filter_theme.configurar(combo)
     return widget
 
 
@@ -294,4 +403,5 @@ class ZeyverLogo(QWidget):
 __all__ = [
     'APP_PALETTE', 'APP_STYLESHEET', 'APP_PAGE_STYLESHEET', 'APP_SHELL_STYLESHEET',
     'FONT_FAMILY', 'LOGO_PATH', 'ZeyverLogo', 'apply_theme', 'zeyver_color', 'zeyver_stylesheet',
+    'COMBO_POPUP_STYLESHEET', 'install_filter_theme',
 ]

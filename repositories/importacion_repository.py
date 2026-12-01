@@ -3,6 +3,14 @@
 from config.database import obtener_conexion
 
 
+def bloquear_archivo(cursor, hash_archivo):
+    """Serializa confirmaciones del mismo archivo hasta commit/rollback."""
+    cursor.execute(
+        'SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))',
+        (f'zeyver:importacion:{hash_archivo}',),
+    )
+
+
 class ImportacionRepository:
     """Persiste el ciclo completo de una cotizacion importada."""
 
@@ -131,11 +139,15 @@ class ImportacionRepository:
         if bloquear:
             consulta += ' FOR UPDATE'
         if cursor is not None:
+            if bloquear and hash_archivo is not None:
+                bloquear_archivo(cursor, hash_archivo)
             cursor.execute(consulta, tuple(parametros))
             fila = cursor.fetchone()
         else:
             with obtener_conexion() as conexion:
                 with conexion.cursor() as cursor_local:
+                    if bloquear and hash_archivo is not None:
+                        bloquear_archivo(cursor_local, hash_archivo)
                     cursor_local.execute(consulta, tuple(parametros))
                     fila = cursor_local.fetchone()
         if fila is None:

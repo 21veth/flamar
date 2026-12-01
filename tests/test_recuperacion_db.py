@@ -1,11 +1,9 @@
 """Flujo autorización -> correo -> código, exclusivamente en esquemas de prueba."""
 
 import os
-import re
 import unittest
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
 from unittest.mock import patch
 
 import psycopg
@@ -17,6 +15,7 @@ from repositories.recuperacion_repository import RecuperacionRepository
 from repositories.usuario_repository import UsuarioRepository
 from services.auth_service import AuthService, CredencialesInvalidasError
 from services.recuperacion_service import RecuperacionService
+from tests.esquema_database import cargar_esquema
 
 
 class EnviosPrueba:
@@ -45,8 +44,7 @@ class RecuperacionPostgresTests(unittest.TestCase):
                 return super().execute(query.replace('public.', esquema + '.') if isinstance(query, str) else query, params, **kwargs)
 
         self.conexion.cursor_factory = CursorAislado
-        self.sql = (Path(__file__).resolve().parents[1] / 'database' / 'flamar_postgres.sql').read_text(encoding='utf-8')
-        self.sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', self.sql, flags=re.MULTILINE)
+        self.sql = cargar_esquema()
         self.password_inicial = PasswordHasher().hash('Original123')
         with self.conexion.cursor() as cursor:
             cursor.execute(f'CREATE SCHEMA {esquema}')

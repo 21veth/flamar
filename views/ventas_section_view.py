@@ -1,5 +1,6 @@
 """Sección de importación e historial de ventas."""
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QButtonGroup
 from PySide6.QtWidgets import (
     QFrame,
@@ -28,7 +29,11 @@ QPushButton#segmentActive { background: #5133f5; color: white; border: 0; border
 
 
 class VentasSectionView(QWidget):
+    importacion_guardada = Signal(object)
+
     def __init__(self, parent=None, sesion=None, servicio=None):
+        if sesion is not None:
+            sesion.exigir('importar.ventas', 'gestionar')
         super().__init__(parent, objectName='ventasSection')
         self.sesion = sesion
         if servicio is None:
@@ -97,6 +102,7 @@ class VentasSectionView(QWidget):
         self.historial.recargar()
 
     def _al_guardar(self, _id_importacion):
+        self.importacion_guardada.emit(_id_importacion)
         self.historial.recargar()
 
 

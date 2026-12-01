@@ -13,6 +13,7 @@ from models.importacion_venta import (
     LineaHistorialVenta,
     VentaImportacionHistorial,
 )
+from models.sesion_usuario import SesionUsuario
 from repositories.importacion_ventas_repository import ImportacionVentasRepository
 from views import historial_ventas_view as modulo_historial
 from views.historial_ventas_view import HistorialVentasView
@@ -103,8 +104,9 @@ class ServicioFake:
         return None
 
 
-class SesionFake:
-    id_usuario = 9
+class SesionFake(SesionUsuario):
+    def __init__(self):
+        super().__init__(9, 'Caja', 'caja')
 
 
 def test_historial_muestra_datos_prioritarios_y_filtros(aplicacion):

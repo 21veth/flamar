@@ -3,11 +3,11 @@ import os
 import re
 import unittest
 import uuid
-from pathlib import Path
 
 import psycopg
 
 from config.database import obtener_conexion
+from migrar_roles import SQL_MIGRACION_ROLES
 
 
 @unittest.skipUnless(os.getenv('FLAMAR_TEST_DB') == '1', 'Requiere FLAMAR_TEST_DB=1')
@@ -17,8 +17,7 @@ class MigracionRolesTests(unittest.TestCase):
         self.addCleanup(self.conexion.close)
         self.addCleanup(self.conexion.rollback)
         self.esquema = 'roles_test_' + uuid.uuid4().hex
-        archivo = Path(__file__).resolve().parents[1] / 'database/migrations/20261124_roles_funcionales.sql'
-        self.sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', archivo.read_text(encoding='utf-8'), flags=re.MULTILINE)
+        self.sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', SQL_MIGRACION_ROLES, flags=re.MULTILINE)
         self.sql = self.sql.replace('public.usuarios', self.esquema + '.usuarios')
         self.cursor = self.conexion.cursor()
         self.addCleanup(self.cursor.close)

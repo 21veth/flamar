@@ -1,11 +1,50 @@
 """py -B migrar_roles.py [--aplicar]. Usa la misma conexión que main.py."""
 
 import argparse
-from pathlib import Path
 
 import psycopg
 
 from config.database import obtener_conexion
+
+
+# Compatibilidad para bases antiguas; las instalaciones nuevas usan flamar_unida.sql.
+SQL_MIGRACION_ROLES = """
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+LOCK TABLE public.usuarios IN ACCESS EXCLUSIVE MODE;
+
+ALTER TABLE public.usuarios
+    ADD COLUMN IF NOT EXISTS debe_cambiar_password BOOLEAN NOT NULL DEFAULT FALSE;
+
+DO $$
+DECLARE restriccion RECORD;
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.usuarios
+               WHERE rol IS NULL OR rol NOT IN
+                   ('administrador', 'gerente', 'trabajador', 'gerente_comercial', 'logistica', 'almacen', 'caja')) THEN
+        RAISE EXCEPTION 'Hay roles desconocidos. Revise las cuentas antes de migrar.';
+    END IF;
+    FOR restriccion IN
+        SELECT c.conname FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attname = 'rol'
+        WHERE c.conrelid = 'public.usuarios'::regclass AND c.contype = 'c'
+          AND c.conkey = ARRAY[a.attnum]::smallint[]
+    LOOP
+        EXECUTE format('ALTER TABLE public.usuarios DROP CONSTRAINT %I', restriccion.conname);
+    END LOOP;
+END $$;
+
+UPDATE public.usuarios SET rol = 'gerente_comercial' WHERE rol = 'gerente';
+-- Las cuentas de relleno trabajador se reparten al azar, por solicitud del proyecto.
+UPDATE public.usuarios
+SET rol = (ARRAY['logistica', 'almacen', 'caja'])[1 + floor(random() * 3)::int]
+WHERE rol = 'trabajador';
+
+ALTER TABLE public.usuarios ADD CONSTRAINT ck_usuarios_rol
+    CHECK (rol IN ('administrador', 'gerente_comercial', 'logistica', 'almacen', 'caja'));
+COMMIT;
+"""
 
 
 def main():
@@ -26,8 +65,7 @@ def main():
                     print('Sin cambios. Haz una copia de seguridad y cierra la aplicación.')
                     print('Para aplicar: py -B migrar_roles.py --aplicar')
                     return 0
-                archivo = Path(__file__).resolve().parent / 'database/migrations/20261124_roles_funcionales.sql'
-                cursor.execute(archivo.read_text(encoding='utf-8'))
+                cursor.execute(SQL_MIGRACION_ROLES)
                 cursor.execute('SELECT rol, count(*) FROM public.usuarios GROUP BY rol ORDER BY rol')
                 print('Después:', cursor.fetchall())
                 print('Migración completada. Vuelve a iniciar sesión en la aplicación.')

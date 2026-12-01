@@ -296,6 +296,16 @@ class PersistenciaPostgresIngresos(PersistenciaValidacionIngreso):
         conexion = self._conexion_factory()
         try:
             with conexion.cursor() as cursor:
+                importacion = self._importaciones.obtener_importacion(
+                    id_importacion=confirmacion.id_importacion,
+                    hash_archivo=confirmacion.hash_archivo,
+                    cursor=cursor,
+                    bloquear=True,
+                )
+                # Un reintento concurrente no debe convertir en fallido un
+                # ingreso que otra confirmación ya guardó correctamente.
+                if importacion is None or importacion.get('estado') != 'validado':
+                    return
                 self._importaciones.confirmar_importacion(
                     confirmacion.id_importacion, 0, 0, cursor, estado='fallida'
                 )

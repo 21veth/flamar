@@ -74,7 +74,7 @@ class RecuperacionService:
         try:
             return self._ejecutar(accion, datos)
         except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
-            raise ValueError('El esquema de recuperación no está instalado. Contacta al administrador; su definición está en database/flamar_postgres.sql.') from None
+            raise ValueError('El esquema de recuperación no está instalado. Contacta al administrador; su definición está en database/flamar_unida.sql, solo para bases nuevas.') from None
         except psycopg.Error:
             raise ValueError('No se pudo completar la operación. Comprueba la conexión e inténtalo de nuevo.') from None
 

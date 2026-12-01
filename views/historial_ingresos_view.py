@@ -205,9 +205,12 @@ def _estado_visible(estado):
 
 class HistorialIngresosView(QWidget):
     def __init__(self, controlador=None, parent=None, sesion=None):
+        sesion = sesion or getattr(controlador, 'sesion', None)
+        if sesion is not None:
+            sesion.exigir('importar.inventario')
         super().__init__(parent, objectName='historialIngresos')
         self.setStyleSheet(IMPORT_STYLES + HISTORIAL_STYLES)
-        self.controlador = controlador or IngresosInventarioController()
+        self.controlador = controlador or IngresosInventarioController(sesion=sesion)
         self.sesion = sesion
         self.controlador.listado.connect(self._al_listar)
         self.controlador.detalle_consultado.connect(self._al_detalle)
@@ -278,6 +281,8 @@ class HistorialIngresosView(QWidget):
         self.fecha.dateChanged.connect(self.recargar)
 
     def recargar(self):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario')
         self.estado_texto.setText('')
         self.controlador.listar(
             busqueda=self.busqueda.text(),
@@ -377,6 +382,8 @@ class HistorialIngresosView(QWidget):
                 ('Editar', _icono_editar(), 'Editar observación', self._editar),
                 ('Borrar', _icono_borrar(), 'Borrar ingreso', self._borrar),
             ):
+                if nombre != 'Mostrar' and self.sesion is not None and not self.sesion.puede('importar.inventario', 'gestionar'):
+                    continue
                 boton = QPushButton(objectName=f'history{nombre}Button')
                 boton.setIcon(icono)
                 boton.setToolTip(tooltip)
@@ -388,6 +395,8 @@ class HistorialIngresosView(QWidget):
         self.tabla.resizeRowsToContents()
 
     def _ver(self, indice):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario')
         try:
             ingreso = self.ingresos[indice]
         except IndexError:
@@ -398,6 +407,8 @@ class HistorialIngresosView(QWidget):
         return getattr(self.sesion, 'id_usuario', None)
 
     def _editar(self, indice):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario', 'gestionar')
         try:
             ingreso = self.ingresos[indice]
         except IndexError:
@@ -405,6 +416,8 @@ class HistorialIngresosView(QWidget):
         self.controlador.obtener_detalle_para_edicion(ingreso.id_ingreso)
 
     def _borrar(self, indice):
+        if self.sesion is not None:
+            self.sesion.exigir('importar.inventario', 'gestionar')
         try:
             ingreso = self.ingresos[indice]
         except IndexError:

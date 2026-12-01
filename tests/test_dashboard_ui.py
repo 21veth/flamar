@@ -1,5 +1,6 @@
 import os
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ from PySide6.QtGui import QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QTableWidget
 
 from models.sesion_usuario import SesionUsuario
+from models.producto_stock import ProductoStock
 from views.core_inventory_views import (
     DashboardView, Donut, IconBadge, LineIcon, ProductsView, SalesChart, SalesView, STYLES,
 )
@@ -96,11 +98,16 @@ class DashboardUiTests(unittest.TestCase):
 
     def test_stock_critico_mantiene_alerta_roja(self):
         view = self.vista(DashboardView)
-        self.assertEqual(view.findChild(QLabel, 'badChip').text(), '↑ 33%')
+        view.actualizar_inventario((
+            ProductoStock(1, 'P001', 'Producto crítico', 'General', 20, Decimal('10'), 8, 0),
+            ProductoStock(2, 'P002', 'Producto próximo al mínimo', 'General', 12, Decimal('10'), 13, 0),
+        ))
+        self.assertEqual(view.findChild(QLabel, 'badChip').text(), 'Stock actual')
+        self.assertEqual(view.stock_critico.text(), '1')
         table = view.findChild(QTableWidget)
-        self.assertEqual(table.item(0, 2).foreground().color().name(), '#b63738')
+        self.assertEqual(table.item(0, 2).text(), 'Crítico')
         self.assertEqual(table.item(0, 2).background().color().name(), '#fff0f0')
-        self.assertEqual(table.item(1, 2).foreground().color().name(), '#a85a12')
+        self.assertEqual(table.item(1, 2).foreground().color().name(), DASHBOARD_PALETTE['stock_warning'])
         self.assertTrue(table.alternatingRowColors())
 
     def test_blancos_y_plomos_contrastan_en_tarjetas_y_tabla(self):

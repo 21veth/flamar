@@ -123,6 +123,8 @@ class SalesImportTab(ImportTab):
     )
 
     def __init__(self, parent=None, sesion=None, servicio=None, controller=None):
+        if sesion is not None:
+            sesion.exigir('importar.ventas', 'gestionar')
         self.sesion = sesion
         self.archivo = None
         self.reporte = None
@@ -141,7 +143,7 @@ class SalesImportTab(ImportTab):
                 persistencia=PersistenciaPostgresVentas(contexto=contexto),
             )
         self.servicio = servicio
-        self.controller = controller or VentasImportController(servicio)
+        self.controller = controller or VentasImportController(servicio, sesion=sesion)
         super().__init__(parent)
         self.setStyleSheet(IMPORT_STYLES + VENTAS_STYLES)
         self.controller.validada.connect(self._render_reporte)

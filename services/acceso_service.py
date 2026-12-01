@@ -38,10 +38,18 @@ OPERACIONES_PROVEEDORES = dict.fromkeys((
 ), 'consultar')
 
 OPERACIONES_INVENTARIO = dict.fromkeys((
-    'validar', 'confirmar', 'confirmar_y_guardar',
+    'validar', 'confirmar', 'confirmar_y_guardar', 'editar_observacion', 'eliminar_ingreso',
 ), 'gestionar') | dict.fromkeys((
     'construir_resumen', 'construir_productos_vista_previa', 'obtener_ingreso',
     'listar_ingresos',
+), 'consultar')
+
+
+OPERACIONES_VENTAS = dict.fromkeys((
+    'validar', 'confirmar_y_guardar', 'editar_observacion', 'eliminar_importacion',
+), 'gestionar') | dict.fromkeys((
+    'listar_historial', 'obtener_historial', 'construir_resumen',
+    'construir_comprobantes_vista_previa',
 ), 'consultar')
 
 OPERACIONES_COMPARACIONES = dict.fromkeys((

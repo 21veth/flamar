@@ -67,7 +67,7 @@ def test_seccion_conserva_historial_y_solo_crea_registro_para_gestores(app, serv
         assert vista.paginas.currentIndex() == (0 if gestionar else 1)
         servicio.listar_ingresos.assert_not_called()
         vista._ir_historial()
-        servicio.listar_ingresos.assert_called_once_with('', '', 'completada', '')
+        servicio.listar_ingresos.assert_called_once_with('', '', '', '')
         if not gestionar:
             with pytest.raises(PermissionError):
                 vista._set_segmento(0)
@@ -130,7 +130,7 @@ def test_historial_conserva_filtros_columnas_y_dialogo_solo_consulta(app, servic
         assert vista.tabla.item(0, 0).text() == '#42'
         assert vista.tabla.item(0, 6).text() == 'S/ 50.00'
         vista.busqueda.setText('ingreso')
-        servicio.listar_ingresos.assert_called_with('ingreso', '', 'completada', '')
+        servicio.listar_ingresos.assert_called_with('ingreso', '', '', '')
         with patch('views.historial_ingresos_view.IngresoHistorialDialog') as dialogo:
             vista._ver(0)
         servicio.obtener_ingreso.assert_called_once_with(42)

@@ -76,7 +76,7 @@ respuesta tardía de un envío anterior no confirma el código nuevo por acciden
 ## Esquema único
 
 La tabla `recuperaciones_password`, sus restricciones e índices se definen en
-**`database/flamar_postgres.sql`**, junto a `usuarios`. Es nueva información (códigos
+**`database/flamar_unida.sql`** (solo para bases nuevas), junto a `usuarios`. Es nueva información (códigos
 protegidos, estados, caducidades y aprobaciones), no otra copia de los contactos.
 No hay un segundo archivo SQL ni creación automática de tablas al abrir la app.
 La base configurada ya se actualizó para conservar solicitudes, decisiones y el

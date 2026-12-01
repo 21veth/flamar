@@ -2,6 +2,7 @@
 
 from config.database import obtener_conexion
 from models.importacion_venta import ResultadoGuardadoVenta
+from repositories.importacion_repository import bloquear_archivo
 from repositories.importacion_ventas_repository import ImportacionVentasRepository
 from services.importacion_ventas_service import (
     ContextoValidacionVenta,
@@ -167,6 +168,7 @@ class PersistenciaPostgresVentas(PersistenciaValidacionVenta):
         conexion = self._conexion_factory()
         try:
             with conexion.cursor() as cursor:
+                bloquear_archivo(cursor, reporte.archivo.hash_archivo)
                 cursor.execute(
                     'SELECT id_usuario, estado, hash_archivo '
                     'FROM public.importaciones '
@@ -183,6 +185,8 @@ class PersistenciaPostgresVentas(PersistenciaValidacionVenta):
                     raise ValueError('La importación ya fue procesada. Vuelve a validar.')
                 if hash_archivo != reporte.archivo.hash_archivo:
                     raise ValueError('El archivo cambió desde la validación. Vuelve a validar.')
+                if self._ventas.existe_hash(hash_archivo, cursor):
+                    raise ValueError('Este archivo ya fue importado anteriormente.')
 
                 pendientes = [
                     linea

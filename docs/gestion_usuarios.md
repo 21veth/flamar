@@ -3,7 +3,7 @@
 Disponible al final de la navegación, después de Reportes y antes de Cerrar sesión,
 únicamente para sesiones de administrador. Usa la tabla existente `public.usuarios`.
 No incluye cuentas ni contraseñas de ejemplo. La definición de usuarios y sus campos
-de contacto se mantiene únicamente en `database/flamar_postgres.sql`.
+de contacto se mantiene únicamente en `database/flamar_unida.sql`.
 
 - Listar y buscar por usuario, correo o teléfono, filtrar por rol y estado, crear, modificar y eliminar.
 - Roles disponibles: Administrador del sistema (`administrador`), Gerente comercial
@@ -82,18 +82,15 @@ de contacto se mantiene únicamente en `database/flamar_postgres.sql`.
 
 ### Esquema de PostgreSQL
 
-`database/flamar_postgres.sql` es la única definición de la tabla `usuarios`,
+`database/flamar_unida.sql` es la única definición de la tabla `usuarios`,
 incluidos los contactos, sus restricciones y sus índices. Las pruebas de usuarios
-también cargan ese archivo en un esquema aislado, sin duplicar su estructura.
+también cargan solo su estructura en un esquema aislado, sin importar cuentas privadas.
 
-Para actualizar una base existente se proporciona
-`database/migrations/20261123_password_inicial.sql`: añade únicamente la marca
-`debe_cambiar_password`, sin modificar contraseñas existentes. Es idempotente.
-El esquema general sirve para crear una base nueva;
+El esquema unificado incluye la marca `debe_cambiar_password` y sirve para crear una base nueva;
 **no debe ejecutarse de nuevo sobre una base existente con datos**.
 
-Para los cinco roles funcionales usa `py -B migrar_roles.py --aplicar`, que ejecuta
-`database/migrations/20261124_roles_funcionales.sql` con la misma configuración que
+Para actualizar los cinco roles funcionales en bases antiguas usa
+`py -B migrar_roles.py --aplicar`, que contiene su propia migración con la misma configuración que
 la aplicación e incluye también la columna de primer acceso si falta. Revisa primero
 `py -B migrar_roles.py` y realiza una copia de seguridad. Cierra las sesiones antes
 de actualizar. No borra cuentas, contactos, contraseñas ni su historial.

@@ -221,7 +221,7 @@ class ServicioTests(unittest.TestCase):
 
     def test_tablas_ausentes_ofrecen_migracion(self):
         self.repo.cargar.side_effect = psycopg.errors.UndefinedTable()
-        with self.assertRaisesRegex(ValueError, 'radar_tendencias.sql'):
+        with self.assertRaisesRegex(ValueError, 'flamar_unida.sql'):
             self.servicio.ejecutar('cargar')
 
     def test_error_db_no_filtra_credenciales(self):

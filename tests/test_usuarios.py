@@ -142,7 +142,7 @@ class UsuariosServiceTests(unittest.TestCase):
 
     def test_error_de_columnas_remite_al_esquema_general(self):
         self.repo.listar.side_effect = psycopg.errors.UndefinedColumn('detalle privado')
-        with self.assertRaisesRegex(ValueError, 'database/flamar_postgres.sql') as resultado:
+        with self.assertRaisesRegex(ValueError, 'database/flamar_unida.sql') as resultado:
             self.service.ejecutar('listar')
         self.assertNotIn('detalle privado', str(resultado.exception))
 

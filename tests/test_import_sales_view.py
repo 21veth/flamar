@@ -16,6 +16,7 @@ from models.importacion_venta import (
     ReporteValidacionVenta,
     ResultadoGuardadoVenta,
 )
+from models.sesion_usuario import SesionUsuario
 from services.importacion_ventas_service import ImportacionVentasService
 from views import import_sales_view as modulo_sales
 from views.import_sales_view import SalesImportTab, VentasDropZone
@@ -55,8 +56,9 @@ def _capturar_avisos(monkeypatch):
     return avisos
 
 
-class SesionFalsa:
-    id_usuario = 7
+class SesionFalsa(SesionUsuario):
+    def __init__(self):
+        super().__init__(7, 'Caja', 'caja')
 
 
 class ServicioVentaFalso:

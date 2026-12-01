@@ -139,7 +139,7 @@ class TendenciasService:
                 raise ValueError('Acción de radar no disponible.')
             return {'datos': self._repositorio.cargar(), 'mensaje': mensaje}
         except psycopg.errors.UndefinedTable:
-            raise ValueError('Falta instalar el radar en PostgreSQL. Ejecuta database/radar_tendencias.sql sobre la base existente.') from None
+            raise ValueError('Falta instalar el radar en PostgreSQL. Contacta al administrador; database/flamar_unida.sql es solo para bases nuevas.') from None
         except psycopg.errors.IntegrityConstraintViolation:
             raise ValueError('No se pudo guardar: el usuario, producto o categoría ya no está disponible. Recarga el radar.') from None
         except psycopg.Error:
@@ -207,12 +207,12 @@ class TendenciasService:
                 resultado = dict(resultado, items=items)
             if not historial:
                 mensaje = ('No se pudo leer/guardar el historial en PostgreSQL. '
-                           'Ejecuta database/radar_datos_reales.sql y revisa la conexión. '
+                           'Revisa la conexión y el esquema con el administrador (database/flamar_unida.sql, solo para bases nuevas). '
                            'Los resultados de red no se consideran guardados.')
             return {'radar': resultado, 'historial': historial, 'mensaje': mensaje,
                     'tiktok_configurado': self._radar.estado_conexion()}
         except psycopg.errors.UndefinedTable:
-            raise ValueError('Falta instalar el historial: ejecuta database/radar_datos_reales.sql.') from None
+            raise ValueError('Falta instalar el historial. Contacta al administrador; database/flamar_unida.sql es solo para bases nuevas.') from None
         except psycopg.Error:
             raise ValueError('No se pudo guardar o leer PostgreSQL. Revisa conexión, usuario y permisos. No se confirmó la importación.') from None
         except OSError:

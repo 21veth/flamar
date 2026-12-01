@@ -16,10 +16,11 @@ py -B migrar_roles.py --aplicar
 py -B main.py
 ```
 
-El script ejecuta `database/migrations/20261124_roles_funcionales.sql`. También puedes
-ejecutar ese archivo completo desde pgAdmin, sobre la base configurada. No ejecutes
-`database/flamar_postgres.sql` sobre una base existente: es para instalaciones nuevas.
-`database/flamar.sql` es un volcado histórico de MariaDB, no la definición actual.
+El script contiene la migración de compatibilidad para bases antiguas; no necesita
+archivos SQL adicionales. Para instalaciones nuevas, el único archivo es
+`database/flamar_unida.sql`: **no ejecutarlo sobre una base existente**.
+Consulta [Base de datos unificada](base_datos.md) para instalar y revisar las
+advertencias de privacidad del volcado.
 
 La migración se ejecuta en una transacción con tiempos máximos de espera:
 

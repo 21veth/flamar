@@ -130,7 +130,7 @@ class ServicioTests(unittest.TestCase):
         repo.cargar_senales.side_effect = ValueError('sin configuración')
         resultado = TendenciasService(repo, radar=radar).ejecutar('buscar_radar', id_usuario=1)
         self.assertFalse(resultado['historial'])
-        self.assertIn('radar_datos_reales.sql', resultado['mensaje'])
+        self.assertIn('flamar_unida.sql', resultado['mensaje'])
 
 
 if __name__ == '__main__':

@@ -1,11 +1,9 @@
 """Integración optativa: solo un esquema aislado, siempre revertido."""
 
 import os
-import re
 import unittest
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
 from unittest.mock import patch
 
 import psycopg
@@ -16,6 +14,7 @@ from models.sesion_usuario import SesionUsuario
 from repositories.usuario_repository import UsuarioRepository
 from services.auth_service import AuthService, CredencialesInvalidasError
 from services.usuarios_service import UsuariosService
+from tests.esquema_database import cargar_esquema
 
 
 @unittest.skipUnless(os.getenv('FLAMAR_TEST_DB') == '1', 'Requiere FLAMAR_TEST_DB=1 y PostgreSQL configurado')
@@ -32,8 +31,7 @@ class UsuariosPostgresTests(unittest.TestCase):
                                        params, **kwargs)
 
         self.conexion.cursor_factory = CursorAislado
-        archivo = Path(__file__).resolve().parents[1] / 'database' / 'flamar_postgres.sql'
-        sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', archivo.read_text(encoding='utf-8'), flags=re.MULTILINE)
+        sql = cargar_esquema()
         with self.conexion.cursor() as cursor:
             cursor.execute(f'CREATE SCHEMA {esquema}')
             cursor.execute(f'SET LOCAL search_path TO {esquema}')

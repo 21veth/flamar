@@ -5,6 +5,7 @@ import logging
 from PySide6.QtCore import QObject, Signal
 
 from services.importacion_ventas_service import ImportacionVentasService
+from services.acceso_service import ServicioAutorizado, OPERACIONES_VENTAS
 
 
 class VentasImportController(QObject):
@@ -13,9 +14,13 @@ class VentasImportController(QObject):
     fallo = Signal(str)
     fallo_guardado = Signal(str)
 
-    def __init__(self, servicio=None, parent=None):
+    def __init__(self, servicio=None, parent=None, sesion=None):
+        if sesion is not None:
+            sesion.exigir('importar.ventas', 'gestionar')
         super().__init__(parent)
         self._servicio = servicio if servicio is not None else ImportacionVentasService()
+        if sesion is not None:
+            self._servicio = ServicioAutorizado(self._servicio, sesion, 'importar.ventas', OPERACIONES_VENTAS)
 
     def validar(self, ruta, id_usuario=None):
         return self._ejecutar(

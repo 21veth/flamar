@@ -5,10 +5,12 @@ to match the design references. An integrating shell can hide it with
 ``view.shell_header.hide()`` without affecting the page title or content.
 """
 
+import logging
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
@@ -19,9 +21,11 @@ from PySide6.QtWidgets import (
 from views.inventario_section_view import InventarioSectionView
 from views.import_suppliers_view import SuppliersImportTab
 from views.ventas_section_view import VentasSectionView
-from views.app_theme import zeyver_color, zeyver_stylesheet
+from views.app_theme import APP_PALETTE, zeyver_color, zeyver_stylesheet
 from views.dashboard_theme import DASHBOARD_PALETTE, DASHBOARD_STYLES
 from views.tabla_paginada import TablaPaginada
+from views.import_history_view import ImportHistoryView
+from services.inventario_service import InventarioService
 
 
 INK = zeyver_color('#09142f')
@@ -32,6 +36,25 @@ RED = zeyver_color('#ef334e')
 ORANGE = zeyver_color('#ff9815')
 BLUE = zeyver_color('#268df0')
 BORDER = zeyver_color('#dfe5ee')
+
+
+SEMAFORO_STOCK = {
+    'Crítico': (APP_PALETTE['danger'], APP_PALETTE['danger_bg'], APP_PALETTE['danger']),
+    'Bajo': (APP_PALETTE['stock_warning'], APP_PALETTE['stock_warning_bg'], APP_PALETTE['yellow']),
+    'Óptimo': (APP_PALETTE['success'], APP_PALETTE['success_bg'], APP_PALETTE['success']),
+}
+
+
+def _icono_stock(color):
+    pixmap = QPixmap(14, 14)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(color))
+    painter.drawEllipse(QRectF(2, 2, 10, 10))
+    painter.end()
+    return QIcon(pixmap)
 
 
 class IconBadge(QWidget):
@@ -183,9 +206,10 @@ class DropZone(QFrame):
 
 
 class BaseContentView(QWidget):
-    def __init__(self,title,subtitle,sesion,greeting=None,parent=None,theme=None):
+    def __init__(self,title,subtitle,sesion,greeting=None,parent=None,theme=None,mostrar_fecha=True):
         super().__init__(parent,objectName='corePage'); self.setStyleSheet(STYLES)
         self.theme = theme or {}
+        self.mostrar_fecha = mostrar_fecha
         self.sesion=sesion
         root=QVBoxLayout(self); root.setContentsMargins(0,0,0,0)
         self.scroll=QScrollArea(objectName='coreScroll'); self.scroll.setWidgetResizable(True); self.scroll.setFrameShape(QFrame.NoFrame)
@@ -200,7 +224,8 @@ class BaseContentView(QWidget):
         if greeting: copy.addWidget(QLabel(greeting,objectName='greeting'))
         copy.addWidget(QLabel(subtitle,objectName='subtitle')); row.addLayout(copy); row.addStretch()
         self.shell_header=QWidget(objectName='shellHeader'); shell=QHBoxLayout(self.shell_header); shell.setContentsMargins(0,2,0,0); shell.setSpacing(13)
-        date=QFrame(objectName='dateFrame'); date.setFixedWidth(242); dl=QHBoxLayout(date); dl.setContentsMargins(13,8,10,8); dl.addWidget(LineIcon('calendar',18,palette=self.theme)); dl.addWidget(QLabel('01/08/2025 - 31/08/2025',objectName='dateText'),1); dl.addWidget(LineIcon('chevron',14,palette=self.theme)); shell.addWidget(date)
+        if self.mostrar_fecha:
+            date=QFrame(objectName='dateFrame'); date.setFixedWidth(242); dl=QHBoxLayout(date); dl.setContentsMargins(13,8,10,8); dl.addWidget(LineIcon('calendar',18,palette=self.theme)); dl.addWidget(QLabel('01/08/2025 - 31/08/2025',objectName='dateText'),1); dl.addWidget(LineIcon('chevron',14,palette=self.theme)); shell.addWidget(date)
         shell.addWidget(LineIcon('bell',24,palette=self.theme))
         avatar=QLabel(self.sesion.iniciales,objectName='topAvatar'); avatar.setAlignment(Qt.AlignCenter); avatar.setFixedSize(40,40); shell.addWidget(avatar)
         account=QVBoxLayout(); account.setSpacing(0); account.addWidget(QLabel(self.sesion.usuario,objectName='accountName')); account.addWidget(QLabel(self.sesion.rol_mostrar,objectName='accountRole')); shell.addLayout(account)
@@ -213,7 +238,7 @@ class BaseContentView(QWidget):
     def metric(kind,value,label,change,color,bg,detail='vs. mes anterior',height=108):
         card=QFrame(objectName='card'); card.setFixedHeight(height); lay=QHBoxLayout(card); lay.setContentsMargins(14,12,14,12); lay.setSpacing(14)
         lay.addWidget(IconBadge(kind,color,bg,56)); text=QVBoxLayout(); text.setSpacing(1); text.addStretch(); text.addWidget(QLabel(value,objectName='metricValue')); text.addWidget(QLabel(label,objectName='metricLabel')); text.addStretch(); lay.addLayout(text,1)
-        side=QVBoxLayout(); side.setSpacing(2); side.addStretch(); chip=QLabel(change,objectName='badChip' if 'stock crítico' in ' '.join(label.lower().split()) and '↑' in change else 'goodChip'); chip.setAlignment(Qt.AlignCenter); side.addWidget(chip); side.addWidget(QLabel(detail,objectName='smallMuted'),alignment=Qt.AlignRight); side.addStretch(); lay.addLayout(side); return card
+        side=QVBoxLayout(); side.setSpacing(2); side.addStretch(); chip=QLabel(change,objectName='badChip' if 'stock crítico' in ' '.join(label.lower().split()) else 'goodChip'); chip.setAlignment(Qt.AlignCenter); side.addWidget(chip); side.addWidget(QLabel(detail,objectName='smallMuted'),alignment=Qt.AlignRight); side.addStretch(); lay.addLayout(side); return card
 
     def metrics(self,items,height=108):
         grid=QGridLayout(); grid.setSpacing(10)
@@ -252,7 +277,8 @@ class DashboardView(BaseContentView):
         self.setStyleSheet(DASHBOARD_STYLES)
         metrics = self.metrics((
             ('bars','$ 25,430','Ventas del mes','↑ 12%','#d14b13','#fff0e5'),('money','$ 320,850','Ingresos estimados','↑ 8%','#60656b','#e7e9ed'),
-            ('stock','24','Productos con stock\ncrítico','↑ 33%','#b63738','#fff0f0'),('megaphone','6','Campañas sugeridas','↑ 50%','#d14b13','#fff0e5')),115)
+            ('stock','—','Productos con stock\ncrítico','Stock actual','#b63738','#fff0f0','Ingresos menos ventas'),('megaphone','6','Campañas sugeridas','↑ 50%','#d14b13','#fff0e5')),115)
+        self.stock_critico = metrics.itemAtPosition(0, 2).widget().findChild(QLabel, 'metricValue')
         self.body.addLayout(metrics); self.body.addSpacing(6)
         top=QGridLayout(); top.setSpacing(10); sales=self.section('Ventas por mes   ⓘ',SalesChart(palette=self.theme), 'Ventas'); donut=self.section('Categorías con mayor demanda',Donut(palette=self.theme)); seasons=self._seasons()
         for card in (sales,donut,seasons): card.setFixedHeight(324)
@@ -268,15 +294,20 @@ class DashboardView(BaseContentView):
         return self.section('Próximas temporadas   ⓘ',box,'Ver todas')
 
     def _stock_alerts(self):
-        rows=(('🎧  Audífonos Bluetooth','8','Crítico','Reabastecer'),('🎒  Mochila escolar','12','Alto','Reabastecer'),('👕  Playera K-pop','15','Alto','Reabastecer'),('🎃  Decoración Halloween','20','Medio','Monitorear'),('📘  Cuaderno universitario','18','Medio','Monitorear'))
-        table = self.table(('Producto','Stock actual','Nivel de riesgo','Acción sugerida'),rows,245)
+        table = self.table(('Producto','Stock actual','Nivel de riesgo','Acción sugerida'),(),245)
+        self.stock_alert_table = table
         table.setAlternatingRowColors(True)
-        for row in range(table.rowCount()):
-            risk = table.item(row, 2)
-            critical = risk.text() == 'Crítico'
-            risk.setForeground(QColor('#b63738' if critical else '#a85a12'))
-            risk.setBackground(QColor('#fff0f0' if critical else '#fff2e4'))
         return self.section('Alertas de abastecimiento   ⓘ',table,'Ver todas')
+
+    def actualizar_inventario(self, productos):
+        self.stock_critico.setText(str(sum(p.estado == 'Crítico' for p in productos)))
+        alertas = sorted((p for p in productos if p.alerta), key=lambda p: p.stock)
+        ProductsView.llenar_tabla(self.stock_alert_table, [
+            (p.nombre, p.stock, p.estado,
+             'Revisar movimientos' if p.stock < 0 else
+             'Planificar reposición' if p.estado == 'Bajo' else 'Reabastecer')
+            for p in alertas
+        ], estados=[p.estado for p in alertas], columnas_stock=(1,), columna_estado=2)
 
     def _trend_card(self):
         box=QWidget(); lay=QVBoxLayout(box); lay.setContentsMargins(0,0,0,0); lay.setSpacing(6)
@@ -324,6 +355,8 @@ class _TypeCard(QFrame):
 
 
 class ImportDataView(BaseContentView):
+    inventario_actualizado = Signal()
+    IMPORT_TYPES = ('ventas', 'inventario', 'proveedores')
     TYPES = (
         ('bars', 'Ventas', 'Historial de ventas por producto', PURPLE, '#f0edff'),
         ('stock', 'Inventario', 'Niveles de stock y movimientos', RED, '#ffedf0'),
@@ -331,6 +364,7 @@ class ImportDataView(BaseContentView):
     )
 
     def __init__(self, sesion, parent=None):
+        sesion.exigir('importar')
         super().__init__(
             'Importar datos',
             'Carga y procesa archivos para integrarlos con tus análisis.',
@@ -345,16 +379,30 @@ class ImportDataView(BaseContentView):
         self.tab_layout = QVBoxLayout(self.tab_container)
         self.tab_layout.setContentsMargins(0, 0, 0, 0)
         self.tab_layout.setSpacing(0)
-        self.tabs = (
-            VentasSectionView(self, sesion),
-            InventarioSectionView(self, sesion),
-            SuppliersImportTab(self, sesion),
-        )
+        clases = (VentasSectionView, InventarioSectionView, SuppliersImportTab)
+        tabs = []
+        for indice, (tipo, clase) in enumerate(zip(self.IMPORT_TYPES, clases)):
+            consultar = sesion.puede(f'importar.{tipo}')
+            gestionar = sesion.puede(f'importar.{tipo}', 'gestionar')
+            self.type_cards[indice].setEnabled(consultar)
+            if not consultar:
+                tab = QWidget(self)
+            elif tipo == 'inventario' or gestionar:
+                tab = clase(self, sesion)
+            else:
+                tab = ImportHistoryView(sesion, tipo, self)
+            tabs.append(tab)
+        self.tabs = tuple(tabs)
+        if isinstance(self.tabs[0], VentasSectionView):
+            self.tabs[0].importacion_guardada.connect(lambda _id: self.inventario_actualizado.emit())
+        if isinstance(self.tabs[1], InventarioSectionView):
+            self.tabs[1].ingreso_guardado.connect(lambda _id: self.inventario_actualizado.emit())
         for tab in self.tabs:
             self.tab_layout.addWidget(tab)
             tab.hide()
         self.body.addWidget(self.tab_container, 1)
-        self._select_type(0)
+        self._select_type(next(i for i, tipo in enumerate(self.IMPORT_TYPES)
+                               if sesion.puede(f'importar.{tipo}')))
 
     def _types(self):
         grid = QGridLayout()
@@ -368,47 +416,191 @@ class ImportDataView(BaseContentView):
         return grid
 
     def _select_type(self, index):
+        self.sesion.exigir(f'importar.{self.IMPORT_TYPES[index]}')
         for card_index, card in enumerate(self.type_cards):
             card.set_active(card_index == index)
         for tab_index, tab in enumerate(self.tabs):
             tab.setVisible(tab_index == index)
 
 
-PRODUCTS=(('P001','🎧  Audífonos Bluetooth','Tecnología','8','20','TechSupply','7 días','$320.00','Crítico','⋮'),('P002','🎒  Mochila escolar','Papelería','12','25','EscolarMX','5 días','$280.00','Bajo','⋮'),('P003','👕  Playera K-pop','Ropa','45','20','KPopStore','10 días','$150.00','Óptimo','⋮'),('P004','🎃  Decoración Halloween','Decoración','6','30','DecoFest','12 días','$95.00','Crítico','⋮'),('P005','📘  Cuaderno universitario','Papelería','120','40','Papelería Pro','5 días','$22.00','Óptimo','⋮'),('P006','🎄  Decoración Navidad','Decoración','18','40','DecoFest','14 días','$110.00','Bajo','⋮'),('P007','🕶  Lentes de sol','Accesorios','32','20','ModaPlus','9 días','$85.00','Óptimo','⋮'),('P008','🧴  Botella reutilizable','Accesorios','75','30','EcoLife','6 días','$65.00','Óptimo','⋮'))
-
-
 class ProductsView(BaseContentView):
-    def __init__(self,sesion,parent=None):
-        super().__init__('Productos e inventario','Gestiona tu catálogo de productos, niveles de inventario y abastecimiento.',sesion,parent=parent)
-        self.body.addSpacing(9); self.body.addLayout(self.metrics((('box','248','Productos activos','↑ 12%',PURPLE,'#f0edff'),('stock','20','Stock crítico','↑ 33%',RED,'#ffedf0'),('truck','16','En pedido','↓ 20%',BLUE,'#eaf3ff'),('tag','18','Categorías','↑ 6%',ORANGE,'#fff5e5')),92)); self.body.addWidget(self._filters()); self.body.addWidget(self._listing())
-        bottom=QGridLayout(); bottom.setSpacing(10); bottom.addWidget(self._seasonal(),0,0,1,3); bottom.addWidget(self._quick_alerts(),0,3,1,2); self.body.addLayout(bottom)
+    stock_actualizado = Signal(object)
+    registrar_ingreso = Signal()
+
+    def __init__(self,sesion,parent=None,servicio=None):
+        sesion.exigir('productos')
+        super().__init__('Productos e inventario','Gestiona tu catálogo de productos, niveles de inventario y abastecimiento.',sesion,parent=parent,mostrar_fecha=False)
+        self.servicio = servicio or InventarioService(sesion)
+        self.productos = ()
+        self.body.addSpacing(9)
+        metrics = self.metrics((
+            ('box','—','Productos activos','Catálogo',PURPLE,'#f0edff','Datos confirmados'),
+            ('stock','—','Stock crítico','Stock actual',RED,'#ffedf0','Ingresos menos ventas'),
+            ('truck','—','Unidades disponibles','Saldo neto',BLUE,'#eaf3ff','Ingresos menos ventas'),
+            ('tag','—','Categorías','Catálogo',ORANGE,'#fff5e5','Productos activos')),92)
+        self.indicadores = [metrics.itemAtPosition(0, i).widget().findChild(QLabel, 'metricValue') for i in range(4)]
+        self.body.addLayout(metrics)
+        self.body.addWidget(self._filters())
+        self.body.addWidget(self._listing())
+        bottom = QGridLayout()
+        bottom.setSpacing(10)
+        self.movimientos = self.table(('Producto','Unidades ingresadas','Unidades vendidas','Stock actual'), (), 150)
+        self.alertas = self.table(('Producto','Alerta','Stock'), (), 150)
+        bottom.addWidget(self.section('Resumen de movimientos   ⓘ', self.movimientos,
+                                     subtitle='Ingresos y ventas confirmados acumulados'), 0, 0, 1, 3)
+        bottom.addWidget(self.section('Alertas rápidas   ⓘ', self.alertas), 0, 3, 1, 2)
+        self.body.addLayout(bottom)
+        self.estado_texto = QLabel('Abre esta sección o pulsa Actualizar para consultar las existencias.', objectName='muted')
+        self.estado_texto.setWordWrap(True)
+        self.body.addWidget(self.estado_texto)
 
     def _filters(self):
-        card=self.card(); card.setFixedHeight(91); lay=QHBoxLayout(card); lay.setContentsMargins(14,10,14,10); self.search=QLineEdit(); self.search.setPlaceholderText('Buscar por código, nombre o categoría...'); lay.addWidget(self._labeled('Buscar producto',self.search),2)
-        for title,values in (('Categoría',('Todas','Tecnología','Ropa','Papelería')),('Estado',('Todos','Crítico','Bajo','Óptimo')),('Proveedor',('Todos','TechSupply','DecoFest')),('Temporada',('Todas','Halloween','Navidad'))):
-            cb=QComboBox(); cb.addItems(values); lay.addWidget(self._labeled(title,cb),1)
-        apply=QPushButton('Aplicar filtros',objectName='primaryButton'); apply.clicked.connect(self._filter); lay.addWidget(apply,alignment=Qt.AlignBottom); clear=QPushButton('Limpiar',objectName='secondaryButton'); clear.clicked.connect(lambda:self.search.clear()); lay.addWidget(clear,alignment=Qt.AlignBottom); return card
+        card = self.card()
+        card.setFixedHeight(91)
+        lay = QHBoxLayout(card)
+        lay.setContentsMargins(14,10,14,10)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('Buscar por código, nombre o categoría...')
+        lay.addWidget(self._labeled('Buscar producto', self.search), 2)
+        self.categoria = QComboBox()
+        self.categoria.addItem('Todas')
+        self.estado = QComboBox()
+        self.estado.addItems(('Todos','Con stock','Sin stock','Crítico','Bajo','Óptimo'))
+        self.proveedor = QComboBox()
+        self.proveedor.addItem('Todos')
+        for title, cb in (('Categoría', self.categoria), ('Estado', self.estado), ('Proveedor', self.proveedor)):
+            campo = self._labeled(title, cb)
+            campo.setVisible(title != 'Proveedor' or self.sesion.rol != 'caja')
+            lay.addWidget(campo, 1)
+            cb.currentTextChanged.connect(self._filter)
+        self.search.textChanged.connect(self._filter)
+        clear = QPushButton('Limpiar', objectName='secondaryButton')
+        clear.clicked.connect(self._limpiar)
+        lay.addWidget(clear, alignment=Qt.AlignBottom)
+        self.actualizar = QPushButton('Actualizar', objectName='primaryButton')
+        self.actualizar.clicked.connect(self.recargar)
+        lay.addWidget(self.actualizar, alignment=Qt.AlignBottom)
+        return card
 
     @staticmethod
     def _labeled(title,widget):
         box=QWidget(); lay=QVBoxLayout(box); lay.setContentsMargins(0,0,0,0); lay.setSpacing(3); lay.addWidget(QLabel(title,objectName='fieldLabel')); lay.addWidget(widget); return box
 
     def _listing(self):
-        table=self.table(('Código','Producto','Categoría','Stock actual','Stock mínimo','Proveedor','Tiempo de entrega','Precio compra','Estado','Acciones'),PRODUCTS,343); table.verticalHeader().setDefaultSectionSize(38)
-        return self.section('Listado de productos   ⓘ',table,'Agregar producto',f'{len(PRODUCTS)} productos en esta tabla')
+        self.tabla = self.table(('Código','Producto','Categoría','Stock actual','Stock mínimo',
+                                 'Proveedor','Precio compra','Precio venta','Estado'), (), 343)
+        self.tabla.verticalHeader().setDefaultSectionSize(38)
+        if self.sesion.rol == 'caja':
+            for columna in (5, 6):
+                self.tabla.setColumnHidden(columna, True)
+        card = self.section('Listado de productos   ⓘ', self.tabla)
+        leyenda = QWidget(objectName='stockLegend')
+        layout = QHBoxLayout(leyenda)
+        layout.setContentsMargins(0, 2, 0, 4)
+        for estado, texto in (('Crítico', 'Crítico · en el mínimo o por debajo'),
+                              ('Bajo', 'Bajo · próximo al mínimo'),
+                              ('Óptimo', 'Óptimo · stock suficiente')):
+            color, fondo, _ = SEMAFORO_STOCK[estado]
+            label = QLabel(f'●  {texto}', objectName='stockLegendLabel')
+            label.setStyleSheet(f'color: {color}; background: {fondo}; border-radius: 6px; padding: 6px 9px; font-weight: 600;')
+            label.setWordWrap(True)
+            layout.addWidget(label, 1)
+        leyenda.setToolTip('Aviso amarillo hasta 2,5 veces el mínimo (redondeado hacia abajo), con al menos 2 unidades de margen. Ejemplo: mínimo 5 → de 6 a 12 unidades en Bajo para planificar reposición.')
+        card.layout().insertWidget(1, leyenda)
+        if self.sesion.puede('importar.inventario', 'gestionar'):
+            self.ingreso_button = QPushButton('Registrar ingreso', objectName='linkButton')
+            self.ingreso_button.clicked.connect(self._registrar_ingreso)
+            card.layout().itemAt(0).layout().addWidget(self.ingreso_button)
+        return card
+
+    def _registrar_ingreso(self):
+        self.sesion.exigir('importar.inventario', 'gestionar')
+        self.registrar_ingreso.emit()
+
+    @staticmethod
+    def llenar_tabla(tabla, filas, estados=(), columnas_stock=(), columna_estado=None):
+        tabla.setRowCount(0)
+        tabla.setRowCount(len(filas))
+        iconos = {estado: _icono_stock(colores[2]) for estado, colores in SEMAFORO_STOCK.items()}
+        for r, fila in enumerate(filas):
+            estado = estados[r] if r < len(estados) else None
+            for c, valor in enumerate(fila):
+                item = QTableWidgetItem(str(valor))
+                item.setTextAlignment(Qt.AlignVCenter | (Qt.AlignLeft if c < 3 else Qt.AlignCenter))
+                if estado in SEMAFORO_STOCK:
+                    color, fondo, _ = SEMAFORO_STOCK[estado]
+                    item.setBackground(QColor(fondo))
+                    if c in columnas_stock or c == columna_estado:
+                        item.setForeground(QColor(color))
+                        fuente = item.font()
+                        fuente.setBold(True)
+                        item.setFont(fuente)
+                    if c == columna_estado:
+                        item.setIcon(iconos[estado])
+                tabla.setItem(r, c, item)
+
+    @staticmethod
+    def _opciones(combo, valores, todos):
+        anterior = combo.currentText()
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(todos)
+        combo.addItems(sorted({v for v in valores if v}))
+        combo.setCurrentIndex(max(0, combo.findText(anterior)))
+        combo.blockSignals(False)
+
+    def recargar(self):
+        self.sesion.exigir('productos')
+        try:
+            productos = tuple(self.servicio.listar_existencias())
+        except Exception:
+            logging.getLogger(__name__).exception('No se pudo consultar el inventario')
+            self.estado_texto.setText('No se pudo actualizar el inventario. Los datos anteriores pueden estar desactualizados. Pulsa Actualizar para reintentar.')
+            return False
+        self.productos = productos
+        self._opciones(self.categoria, (p.categoria for p in productos), 'Todas')
+        self._opciones(self.proveedor, (p.proveedor for p in productos), 'Todos')
+        valores = (len(productos), sum(p.estado == 'Crítico' for p in productos),
+                   sum(p.stock for p in productos), len({p.categoria for p in productos}))
+        for label, valor in zip(self.indicadores, valores):
+            label.setText(f'{valor:,}')
+        self._filter()
+        self.llenar_tabla(self.movimientos, [(p.nombre, p.ingresadas, p.vendidas, p.stock) for p in productos],
+                          estados=[p.estado for p in productos], columnas_stock=(3,))
+        alertas = sorted((p for p in productos if p.alerta), key=lambda p: p.stock)
+        self.llenar_tabla(self.alertas, [(p.nombre, p.alerta, p.stock) for p in alertas],
+                          estados=[p.estado for p in alertas], columnas_stock=(2,))
+        self.estado_texto.setText(
+            f'{len(productos)} producto(s) · Actualizado {datetime.now():%H:%M:%S}. '
+            'Stock = ingresos confirmados − ventas confirmadas.' if productos else
+            'No hay productos activos. Importa el inventario inicial desde Importar datos.')
+        self.stock_actualizado.emit(productos)
+        return True
 
     def _filter(self):
-        term=self.search.text().casefold()
-        table=self.findChild(QTableWidget)
-        for r in range(table.rowCount()): table.setRowHidden(r,term not in ' '.join(table.item(r,c).text().casefold() for c in range(table.columnCount())))
+        # Los filtros operan sobre el snapshot completo, no sobre una página.
+        if not hasattr(self, 'tabla'):
+            return
+        term = self.search.text().strip().casefold()
+        estado = self.estado.currentText()
+        productos = [p for p in self.productos
+                     if term in f'{p.codigo} {p.nombre} {p.categoria}'.casefold()
+                     and (self.categoria.currentIndex() == 0 or p.categoria == self.categoria.currentText())
+                     and (self.proveedor.currentIndex() == 0 or p.proveedor == self.proveedor.currentText())
+                     and (estado == 'Todos' or estado == p.estado
+                          or estado == 'Con stock' and p.stock > 0
+                          or estado == 'Sin stock' and p.stock <= 0)]
+        self.llenar_tabla(self.tabla, [
+            (p.codigo, p.nombre, p.categoria, p.stock, p.stock_minimo, p.proveedor or '—',
+             f'S/ {p.precio_compra:,.2f}' if p.precio_compra is not None else '—',
+              f'S/ {p.precio_venta:,.2f}', p.estado) for p in productos],
+                          estados=[p.estado for p in productos], columnas_stock=(3,), columna_estado=8)
 
-    def _seasonal(self):
-        rows=(('🎃  Decoración Halloween','Alta demanda en octubre','01 - 31 de octubre','6','30','Crítico'),('🎄  Decoración Navidad','Alta demanda en diciembre','01 - 31 de diciembre','18','40','Bajo'),('🎒  Mochilas escolares','Demanda en regreso a clases','01 - 30 de agosto','12','25','Bajo'))
-        return self.section('Productos estacionales   ⓘ',self.table(('Producto','','Temporada','Stock actual','Stock mínimo','Estado'),rows,150),'Próximas temporadas','Productos relevantes por temporada')
-
-    def _quick_alerts(self):
-        rows=(('🎃  Decoración Halloween','Stock por debajo del mínimo','6 unidades  ›'),('🎒  Mochila escolar','Stock por debajo del mínimo','12 unidades  ›'),('📘  Cuaderno universitario','Se acerca a stock mínimo','18 unidades  ›'))
-        return self.section('Alertas rápidas   ⓘ',self.table(('Producto','Alerta','Stock'),rows,150),'Ver todas')
+    def _limpiar(self):
+        self.search.clear()
+        for combo in (self.categoria, self.estado, self.proveedor):
+            combo.setCurrentIndex(0)
+        self._filter()
 
 
 class SalesView(BaseContentView):

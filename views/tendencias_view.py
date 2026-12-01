@@ -363,7 +363,7 @@ class TrendsView(_BaseIntelligenceView):
             'Discovery API requiere una app aprobada y acceso autorizado. Hashtags: token de anunciante y advertiser_id; '
             'se solicita PE/7DAY sin cambiar de país si falla. Búsquedas: token Business con discovery.search.words y open_id; '
             'no informa país ni volumen, por lo que no se etiqueta como demanda peruana. Configurar no garantiza autorización.\n\n'
-            'Historial: instala database/radar_datos_reales.sql. Cada archivo conserva SHA256, fuente, fecha y contexto. '
+            'Historial incluido en database/flamar_unida.sql (solo para bases nuevas). Cada archivo conserva SHA256, fuente, fecha y contexto. '
             'Los gráficos no mezclan métricas, países ni escalas de exportaciones Google. Los huecos, <1 y parciales no se estiman. '
             'No se crean productos en el catálogo ni compras. Guía completa: docs/radar_tendencias.md.'
         )

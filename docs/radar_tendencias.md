@@ -44,15 +44,15 @@ No se confirmó una exportación CSV general ni RSS público de Creative Center.
 
 Requisitos Python del proyecto sin dependencias adicionales: PySide6 incluye QtCharts, psycopg y python-dotenv ya están declarados.
 
-Sobre la base PostgreSQL existente, ejecutar **solo**:
+Para una instalación nueva, crear una base PostgreSQL vacía y ejecutar **solo**:
 
 ```powershell
-psql -h localhost -U postgres -d flamar -f database/radar_datos_reales.sql
+psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d flamar -f database/flamar_unida.sql
 ```
 
-Adaptar host/usuario/base a `config/.env`. La migración es aditiva e idempotente, crea `radar_lotes` y `radar_senales`; no necesita las dos migraciones de radar anteriores, no las borra ni transforma sus snapshots. No hay importación automática de históricos antiguos sin contexto verificable. El usuario PostgreSQL necesita permisos para crear tablas y el usuario de la aplicación permisos de lectura/escritura.
+Adaptar host/usuario/base a `config/.env`. El archivo unificado incluye todas las tablas del radar, incluidas `radar_lotes` y `radar_senales`; no requiere otros SQL. **No ejecutarlo sobre una base existente ni repetirlo**: no es una migración aditiva. Contiene datos privados de cuentas; consultar [Base de datos unificada](base_datos.md). No hay importación automática de históricos antiguos sin contexto verificable. El usuario PostgreSQL necesita permisos para crear tablas y el usuario de la aplicación permisos de lectura/escritura.
 
-Sin migración/conexión se pueden consultar fuentes en memoria, con advertencia visible de **no guardado**. Las importaciones y el histórico no se presentan como exitosos si falla PostgreSQL.
+Sin esquema/conexión se pueden consultar fuentes en memoria, con advertencia visible de **no guardado**. Las importaciones y el histórico no se presentan como exitosos si falla PostgreSQL.
 
 ## Uso gratuito sin autorización TikTok
 

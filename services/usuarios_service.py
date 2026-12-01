@@ -138,7 +138,7 @@ class UsuariosService:
                 raise ValueError('Ese teléfono ya pertenece a otro usuario. Introduce uno diferente.') from None
             raise ValueError('Ese nombre de usuario ya existe. Elige otro.') from None
         except psycopg.errors.UndefinedColumn:
-            raise ValueError('La tabla usuarios no coincide con database/flamar_postgres.sql. Revisa las columnas de la base configurada.') from None
+            raise ValueError('La tabla usuarios no coincide con database/flamar_unida.sql. Revisa las columnas de la base configurada.') from None
         except psycopg.errors.CheckViolation as error:
             if error.diag.constraint_name in ('ck_usuarios_rol', 'usuarios_rol_check'):
                 raise ValueError('Actualiza los roles de PostgreSQL con: py -B migrar_roles.py --aplicar') from None

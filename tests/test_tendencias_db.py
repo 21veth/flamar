@@ -1,12 +1,10 @@
 """Integración optativa: esquema aislado en una transacción que siempre se revierte."""
 
 import os
-import re
 import unittest
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
 
 import psycopg
@@ -15,6 +13,7 @@ from config.database import obtener_conexion
 from models.tendencia import PuntoInteres, SerieInteres
 from repositories.tendencias_repository import TendenciasRepository
 from services.importacion_tendencias import huella_json, preparar_items
+from tests.esquema_database import cargar_esquema
 
 
 @unittest.skipUnless(os.getenv('FLAMAR_TEST_DB') == '1', 'Requiere FLAMAR_TEST_DB=1 y PostgreSQL configurado')
@@ -32,15 +31,11 @@ class RepositorioPostgresTests(unittest.TestCase):
                 return super().execute(query, params, **kwargs)
 
         self.conexion.cursor_factory = CursorAislado
-        raiz = Path(__file__).resolve().parents[1]
         with self.conexion.cursor() as cursor:
             cursor.execute(f'CREATE SCHEMA {esquema}')
             cursor.execute(f'SET LOCAL search_path TO {esquema}')
             cursor.execute("SET LOCAL statement_timeout TO '10s'")
-            for nombre in ('flamar_postgres.sql', 'radar_tendencias.sql', 'radar_busqueda_automatica.sql', 'radar_datos_reales.sql'):
-                sql = (raiz / 'database' / nombre).read_text(encoding='utf-8')
-                sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', sql, flags=re.MULTILINE)
-                cursor.execute(sql)
+            cursor.execute(cargar_esquema())
             cursor.execute("INSERT INTO usuarios(usuario, password_hash, rol) VALUES ('test_radar', 'no_login', 'administrador') RETURNING id_usuario")
             self.usuario = cursor.fetchone()[0]
             cursor.execute("INSERT INTO categorias(nombre) VALUES ('Categoría de prueba') RETURNING id_categoria")
@@ -144,11 +139,12 @@ class RepositorioPostgresTests(unittest.TestCase):
             cursor.execute('SELECT COUNT(*) FROM public.radar_senales')
             self.assertEqual(cursor.fetchone()[0], 2)
 
-    def test_migracion_nueva_idempotente(self):
-        sql = (Path(__file__).resolve().parents[1] / 'database/radar_datos_reales.sql').read_text(encoding='utf-8')
-        sql = re.sub(r'^\s*(?:BEGIN|COMMIT);\s*$', '', sql, flags=re.MULTILINE)
+    def test_esquema_unificado_incluye_historial(self):
         with self.conexion.cursor() as cursor:
-            cursor.execute(sql)
+            cursor.execute('SELECT COUNT(*) FROM public.radar_lotes')
+            self.assertEqual(cursor.fetchone()[0], 0)
+            cursor.execute('SELECT COUNT(*) FROM public.radar_senales')
+            self.assertEqual(cursor.fetchone()[0], 0)
         self.assertEqual(self.repo.cargar_senales(), [])
 
     def test_error_en_punto_no_deja_lote_parcial(self):
