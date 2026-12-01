@@ -171,7 +171,8 @@ class ComparacionRepository:
                    c.costo_referencia, c.ahorro_estimado,
                    COALESCE(c.justificacion, ''),
                    COALESCE(string_agg(DISTINCT COALESCE(dc.proveedor_nombre, p.nombre), ' · '), ''),
-                   COUNT(DISTINCT COALESCE(dc.producto_codigo, prd.codigo, dc.producto_nombre, prd.nombre))
+                    COUNT(DISTINCT COALESCE(dc.producto_codigo, prd.codigo, dc.producto_nombre, prd.nombre)),
+                    COALESCE(u.usuario, '')
             FROM public.comparaciones c
             LEFT JOIN public.proveedores pr
                 ON pr.id_proveedor = c.id_proveedor_recomendado
@@ -185,6 +186,8 @@ class ComparacionRepository:
                 ON p.id_proveedor = co.id_proveedor
             LEFT JOIN public.productos prd
                 ON prd.id_producto = dco.id_producto
+            LEFT JOIN public.usuarios u
+                ON u.id_usuario = c.id_usuario
             WHERE c.id_usuario = %s
               AND (c.nombre ILIKE %s
                    OR COALESCE(c.tipo_productos, '') ILIKE %s
@@ -193,7 +196,7 @@ class ComparacionRepository:
               AND (%s = '' OR COALESCE(c.tipo_productos, '') = %s)
               AND (%s = '' OR COALESCE(c.proveedor_recomendado_nombre, pr.nombre, '') = %s)
               AND (%s = '' OR c.fecha_creacion::date = NULLIF(%s, '')::date)
-            GROUP BY c.id_comparacion, pr.nombre
+            GROUP BY c.id_comparacion, pr.nombre, u.usuario
             ORDER BY c.fecha_creacion DESC, c.id_comparacion DESC
             ''',
             (
@@ -225,6 +228,7 @@ class ComparacionRepository:
                 justificacion=fila[10],
                 proveedores=fila[11],
                 productos=fila[12],
+                responsable=fila[13] or '',
             )
             for fila in filas
         ]
@@ -236,11 +240,13 @@ class ComparacionRepository:
                    COALESCE(c.tipo_productos, ''),
                    COALESCE(c.proveedor_recomendado_nombre, pr.nombre, ''),
                    c.costo_proveedor_recomendado, c.costo_compra_combinada,
-                   c.costo_referencia, c.ahorro_estimado,
-                   COALESCE(c.justificacion, '')
+                    c.costo_referencia, c.ahorro_estimado,
+                    COALESCE(c.justificacion, ''), COALESCE(u.usuario, '')
             FROM public.comparaciones c
             LEFT JOIN public.proveedores pr
                 ON pr.id_proveedor = c.id_proveedor_recomendado
+            LEFT JOIN public.usuarios u
+                ON u.id_usuario = c.id_usuario
             WHERE c.id_comparacion = %s
               AND (%s = 0 OR c.id_usuario = %s)
             LIMIT 1
@@ -262,6 +268,7 @@ class ComparacionRepository:
             costo_referencia=_decimal(fila[8]),
             ahorro_estimado=_decimal(fila[9]),
             justificacion=fila[10],
+            responsable=fila[11] or '',
         )
         detalles = self._consultar(
             '''

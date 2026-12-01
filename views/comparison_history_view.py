@@ -84,10 +84,15 @@ class ComparisonDetailDialog(QDialog):
         layout.setSpacing(10)
         layout.addWidget(QLabel(detalle.comparacion.nombre, objectName='comparisonTitle'))
         fecha = detalle.comparacion.fecha_creacion
+        responsable = detalle.comparacion.responsable or '-'
         subtitulo = (
             f"{fecha.strftime('%d/%m/%Y %H:%M')} · "
-            f"{detalle.comparacion.tipo_productos or 'Sin categoría'}"
-        ) if fecha else (detalle.comparacion.tipo_productos or 'Sin categoría')
+            f"{detalle.comparacion.tipo_productos or 'Sin categoría'} · "
+            f"Responsable: {responsable}"
+        ) if fecha else (
+            f"{detalle.comparacion.tipo_productos or 'Sin categoría'} · "
+            f"Responsable: {responsable}"
+        )
         layout.addWidget(QLabel(subtitulo, objectName='comparisonSubtitle'))
         estado_chip = QLabel(
             detalle.comparacion.estado or 'Completada',

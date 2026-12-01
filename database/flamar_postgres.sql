@@ -141,6 +141,8 @@ CREATE TABLE importaciones (
     registros_rechazados INTEGER NOT NULL DEFAULT 0,
     estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
     comparacion_eliminada BOOLEAN NOT NULL DEFAULT FALSE,
+    ventas_eliminada BOOLEAN NOT NULL DEFAULT FALSE,
+    observacion TEXT,
 
     CONSTRAINT pk_importaciones PRIMARY KEY (id_importacion),
 
@@ -181,6 +183,7 @@ CREATE TABLE errores_importacion (
     campo VARCHAR(100),
     valor_original TEXT,
     problema TEXT NOT NULL,
+    grave BOOLEAN NOT NULL DEFAULT TRUE,
 
     CONSTRAINT pk_errores_importacion PRIMARY KEY (id_error),
 
@@ -202,6 +205,8 @@ CREATE TABLE ventas (
     fecha DATE NOT NULL,
     hora TIME NOT NULL,
     metodo_pago VARCHAR(50) NOT NULL,
+    caja VARCHAR(50) NOT NULL,
+    cajero VARCHAR(100) NOT NULL,
     id_importacion BIGINT NOT NULL,
 
     CONSTRAINT pk_ventas PRIMARY KEY (id_venta),
@@ -221,7 +226,10 @@ CREATE TABLE detalle_venta (
     id_detalle BIGINT GENERATED ALWAYS AS IDENTITY,
     id_venta BIGINT NOT NULL,
     numero_linea INTEGER NOT NULL,
-    id_producto BIGINT NOT NULL,
+    id_producto BIGINT,
+    producto_codigo VARCHAR(30) NOT NULL,
+    resolucion_estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+    resuelto_en TIMESTAMPTZ,
     cantidad INTEGER NOT NULL,
     precio_unitario NUMERIC(12,2) NOT NULL,
     descuento NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -255,6 +263,22 @@ CREATE TABLE detalle_venta (
     CONSTRAINT ck_detalle_venta_descuento CHECK (
         descuento >= 0
         AND descuento <= cantidad * precio_unitario
+    ),
+
+    CONSTRAINT ck_detalle_venta_producto_identidad CHECK (
+        btrim(producto_codigo) <> '' OR id_producto IS NOT NULL
+    ),
+
+    CONSTRAINT ck_detalle_venta_resolucion_estado CHECK (
+        resolucion_estado IN ('pendiente', 'resuelto', 'no_encontrado')
+    ),
+
+    CONSTRAINT ck_detalle_venta_resolucion_coherente CHECK (
+        (resolucion_estado = 'resuelto' AND id_producto IS NOT NULL)
+        OR (
+            resolucion_estado IN ('pendiente', 'no_encontrado')
+            AND id_producto IS NULL
+        )
     )
 );
 
@@ -582,6 +606,10 @@ CREATE INDEX idx_importaciones_comparacion_pendiente
     ON importaciones (id_usuario)
     WHERE comparacion_eliminada = FALSE;
 
+CREATE INDEX idx_importaciones_ventas_historial
+    ON importaciones (id_usuario, fecha_importacion DESC)
+    WHERE estado = 'completada' AND ventas_eliminada = FALSE;
+
 CREATE INDEX idx_errores_importacion_archivo
     ON errores_importacion (id_importacion);
 
@@ -593,6 +621,13 @@ CREATE INDEX idx_ventas_importacion
 
 CREATE INDEX idx_detalle_venta_producto
     ON detalle_venta (id_producto);
+
+CREATE INDEX idx_detalle_venta_producto_codigo
+    ON detalle_venta (producto_codigo);
+
+CREATE INDEX idx_detalle_venta_pendiente_resolucion
+    ON detalle_venta (producto_codigo)
+    WHERE id_producto IS NULL;
 
 CREATE INDEX idx_predicciones_producto_periodo
     ON predicciones_demanda (

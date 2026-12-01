@@ -87,7 +87,10 @@ class ReporteValidacionIngreso:
 
     @property
     def filas_errores(self):
-        return sorted({aviso.numero_fila for aviso in self.errores})
+        return sorted({
+            aviso.numero_fila for aviso in self.errores
+            if aviso.numero_fila > 0
+        })
 
     @property
     def es_valido(self):
@@ -182,6 +185,7 @@ class IngresoGuardado:
     estado: str = ''
     responsable: str = ''
     costo_total: Decimal | None = None
+    observacion: str = ''
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,7 @@ class IngresoHistorial:
     costo_total: Decimal
     estado: str
     responsable: str = ''
+    observacion: str = ''
 
 
 @dataclass(frozen=True)

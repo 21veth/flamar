@@ -230,13 +230,14 @@ def test_tabla_historial_muestra_dto(aplicacion):
             proveedores='HigieneTotal · CleanMax',
             productos=30,
             ahorro_estimado=Decimal('180'),
+            responsable='admin',
         )
     ]
 
     tab._refresh_history()
 
     assert tab.history_table.rowCount() == 1
-    assert tab.history_table.columnCount() == 8
+    assert tab.history_table.columnCount() == 9
     encabezados = [
         tab.history_table.horizontalHeaderItem(column).text()
         for column in range(tab.history_table.columnCount())
@@ -249,6 +250,7 @@ def test_tabla_historial_muestra_dto(aplicacion):
         'Hora',
         'Productos',
         'Ahorro',
+        'Responsable',
         'Acciones',
     ]
     assert tab.history_table.item(0, 0).text() == 'Productos de limpieza'
@@ -258,6 +260,7 @@ def test_tabla_historial_muestra_dto(aplicacion):
     assert tab.history_table.item(0, 4).text() == '10:30'
     assert tab.history_table.item(0, 5).text() == '30'
     assert '180' in tab.history_table.item(0, 6).text()
+    assert tab.history_table.item(0, 7).text() == 'admin'
     assert tab.history_button.text() == 'Historial · 1'
 
 
@@ -286,7 +289,7 @@ def test_acciones_historial_son_iconos(aplicacion, monkeypatch):
     nombres = ('historyMostrarButton', 'historyEditarButton', 'historyBorrarButton')
     botones = {
         boton.objectName(): boton
-        for boton in tab.history_table.cellWidget(0, 7).findChildren(QPushButton)
+        for boton in tab.history_table.cellWidget(0, 8).findChildren(QPushButton)
     }
     assert set(botones) == set(nombres)
     assert [botones[nombre].toolTip() for nombre in nombres] == [
@@ -317,6 +320,7 @@ def test_detalle_muestra_recomendacion_y_tabla_guardada(aplicacion):
         costo_compra_combinada=Decimal('1190'),
         ahorro_estimado=Decimal('180'),
         justificacion='Menor costo total entre los proveedores individuales.',
+        responsable='admin',
     )
     detalle = DetalleComparacion(
         comparacion=comparacion,
@@ -341,6 +345,7 @@ def test_detalle_muestra_recomendacion_y_tabla_guardada(aplicacion):
     assert dialogo.windowTitle().startswith('Detalle de comparación')
     assert dialogo.tabla.rowCount() == 1
     assert 'HigieneTotal' in etiquetas
+    assert any('Responsable: admin' in texto for texto in etiquetas)
     assert 'Menor costo total entre los proveedores individuales.' in etiquetas
     assert not any(
         boton.objectName() == 'comparisonPrimary'
@@ -500,6 +505,7 @@ def test_repositorio_listar_agrupa_por_comparacion(monkeypatch):
             '',
             'HigieneTotal · CleanMax',
             30,
+            'admin',
         )]
 
     monkeypatch.setattr(repositorio, '_consultar', consultar)
@@ -508,9 +514,11 @@ def test_repositorio_listar_agrupa_por_comparacion(monkeypatch):
 
     assert len(comparaciones) == 1
     assert comparaciones[0].productos == 30
+    assert comparaciones[0].responsable == 'admin'
     grupo = consultas[0].split('GROUP BY', 1)[1]
     assert 'prd.codigo' not in grupo
     assert 'prd.nombre' not in grupo
+    assert 'u.usuario' in grupo
 
 
 def test_repositorio_listar_filtra_por_fecha(monkeypatch):

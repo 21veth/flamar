@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import patch
@@ -6,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import pytest
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTableWidget
 
 from controllers.ingresos_inventario_controller import IngresosInventarioController
@@ -22,6 +23,8 @@ from views.historial_ingresos_view import (
     HISTORIAL_COLUMNS,
     HistorialIngresosView,
     IngresoHistorialDialog,
+    IngresoObservacionDialog,
+    confirmar_borrado_ingreso,
 )
 from views.core_inventory_views import ImportDataView
 from views.inventario_section_view import InventarioSectionView
@@ -44,12 +47,14 @@ class ServicioHistorialFake:
         self.detalle = detalle
         self.filtros = []
         self.detalle_id = None
+        self.ediciones = []
+        self.eliminaciones = []
 
-    def listar_ingresos(self, busqueda='', proveedor='', estado='', fecha=''):
+    def listar_ingresos(self, busqueda='', proveedor='', responsable='', fecha=''):
         self.filtros.append({
             'busqueda': busqueda,
             'proveedor': proveedor,
-            'estado': estado,
+            'responsable': responsable,
             'fecha': fecha,
         })
         return self.ingresos
@@ -57,6 +62,14 @@ class ServicioHistorialFake:
     def obtener_ingreso(self, id_ingreso):
         self.detalle_id = id_ingreso
         return self.detalle
+
+    def editar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        self.ediciones.append((id_ingreso, observacion, id_usuario))
+        return 1
+
+    def eliminar_ingreso(self, id_ingreso, id_usuario=None):
+        self.eliminaciones.append((id_ingreso, id_usuario))
+        return 1
 
 
 class DialogoFake:
@@ -66,6 +79,21 @@ class DialogoFake:
 
     def exec(self):
         self.ejecutado = True
+        return 0
+
+
+class DialogoObservacionFake(QObject):
+    guardada = Signal(str)
+
+    def __init__(self, ingreso, parent=None):
+        super().__init__()
+        self.ingreso = ingreso
+        self.observacion = getattr(ingreso, 'observacion', '')
+        self.ejecutado = False
+
+    def exec(self):
+        self.ejecutado = True
+        self.guardada.emit('Revisado')
         return 0
 
 
@@ -80,6 +108,7 @@ def _ingreso(identificador, proveedor, archivo, costo):
         costo_total=Decimal(costo),
         estado='completada',
         responsable='admin',
+        observacion='Revisado',
     )
 
 
@@ -127,6 +156,7 @@ def _detalle():
         estado='completada',
         responsable='admin',
         costo_total=Decimal('504.90'),
+        observacion='Revisado',
     )
 
 
@@ -151,11 +181,11 @@ def test_historial_muestra_columnas_y_datos_desde_postgres(aplicacion):
     assert vista.tabla.item(0, 0).text() == '#2'
     assert vista.tabla.item(0, 2).text() == 'DulceSur'
     assert vista.tabla.item(0, 6).text() == 'S/ 312.50'
-    assert vista.tabla.item(0, 7).text() == 'Completado'
+    assert vista.tabla.item(0, 7).text() == 'admin'
     assert servicio.filtros[-1] == {
         'busqueda': '',
         'proveedor': '',
-        'estado': 'completada',
+        'responsable': '',
         'fecha': '',
     }
 
@@ -171,12 +201,12 @@ def test_filtros_de_historial_actualizan_la_consulta(aplicacion):
     vista.proveedor.setCurrentText('DulceSur')
     vista.busqueda.setText('dulces')
     vista.fecha.setDate(QDate(2026, 11, 22))
-    vista.estado.setCurrentText('Todos los estados')
+    vista.responsable.setCurrentText('Todos los responsables')
 
     assert servicio.filtros[-1] == {
         'busqueda': 'dulces',
         'proveedor': 'DulceSur',
-        'estado': '',
+        'responsable': '',
         'fecha': '2026-11-22',
     }
 
@@ -209,6 +239,71 @@ def test_ver_detalle_consulta_solo_el_ingreso_elegido(aplicacion, monkeypatch):
     assert dialogos[0].ejecutado
 
 
+def test_editar_observacion_usa_dialogo_y_id_del_responsable(aplicacion, monkeypatch):
+    sesion = SesionUsuario(5, 'Usuario Prueba', 'administrador')
+    detalle = replace(_detalle(), id_ingreso=2)
+    servicio = ServicioHistorialFake(
+        ingresos=[
+            _ingreso(1, 'LimpiaSur', 'limpieza.xlsx', '512.40'),
+            _ingreso(2, 'DulceSur', 'dulces.xlsx', '312.50'),
+        ],
+        detalle=detalle,
+    )
+    dialogos = []
+
+    def fabricar_dialogo(ingreso, parent=None):
+        dialogo = DialogoObservacionFake(ingreso, parent)
+        dialogos.append(dialogo)
+        return dialogo
+
+    monkeypatch.setattr(
+        modulo_historial, 'IngresoObservacionDialog', fabricar_dialogo
+    )
+    vista = HistorialIngresosView(
+        IngresosInventarioController(servicio), sesion=sesion
+    )
+    vista.recargar()
+
+    botones = vista.tabla.cellWidget(1, 8).findChildren(QPushButton)
+    assert [boton.objectName() for boton in botones] == [
+        'historyMostrarButton',
+        'historyEditarButton',
+        'historyBorrarButton',
+    ]
+    botones[1].click()
+
+    assert servicio.detalle_id == 2
+    assert servicio.ediciones == [(2, 'Revisado', 5)]
+    assert dialogos[0].ingreso.id_ingreso == 2
+    assert dialogos[0].observacion == 'Revisado'
+    assert dialogos[0].ejecutado
+
+
+def test_borrar_ingreso_confirma_y_envia_id_del_responsable(aplicacion, monkeypatch):
+    sesion = SesionUsuario(5, 'Usuario Prueba', 'administrador')
+    servicio = ServicioHistorialFake(ingresos=[
+        _ingreso(1, 'LimpiaSur', 'limpieza.xlsx', '512.40'),
+        _ingreso(2, 'DulceSur', 'dulces.xlsx', '312.50'),
+    ])
+    confirmaciones = []
+
+    def confirmar(nombre, parent=None):
+        confirmaciones.append(nombre)
+        return True
+
+    monkeypatch.setattr(modulo_historial, 'confirmar_borrado_ingreso', confirmar)
+    vista = HistorialIngresosView(
+        IngresosInventarioController(servicio), sesion=sesion
+    )
+    vista.recargar()
+
+    botones = vista.tabla.cellWidget(1, 8).findChildren(QPushButton)
+    botones[2].click()
+
+    assert confirmaciones == ['ingreso N.º 2']
+    assert servicio.eliminaciones == [(2, 5)]
+
+
 def test_dialogo_de_detalle_muestra_productos_precios_y_subtotales(aplicacion):
     dialogo = IngresoHistorialDialog(_detalle())
     tablas = dialogo.findChildren(QTableWidget)
@@ -226,14 +321,44 @@ def test_dialogo_de_detalle_muestra_productos_precios_y_subtotales(aplicacion):
         if etiqueta.objectName() == 'detalleTitulo'
     ]
     assert titulos == ['Ingreso N.º 001 — LimpiaSur']
+    subtitulos = [
+        etiqueta.text() for etiqueta in dialogo.findChildren(QLabel)
+        if etiqueta.objectName() == 'detalleSubtitulo'
+    ]
+    assert subtitulos[-1] == 'Observación: Revisado'
+
+
+def test_dialogo_de_edicion_muestra_detalle_bloqueado_y_solo_observacion(aplicacion):
+    dialogo = IngresoObservacionDialog(_detalle())
+    tablas = dialogo.findChildren(QTableWidget)
+
+    assert len(tablas) == 1
+    assert _encabezados(tablas[0]) == DETALLE_COLUMNS
+    assert tablas[0].rowCount() == 2
+    assert tablas[0].item(0, 2).text() == 'Lejía tradicional 1 L'
+    assert tablas[0].item(0, 3).text() == 'ZEYVER'
+    assert tablas[0].item(0, 9).text() == 'S/ 192.40'
+    assert tablas[0].editTriggers() == modulo_historial.QAbstractItemView.NoEditTriggers
+    assert 'QDialog#IngresoObservacionDialog' in dialogo.styleSheet()
+    assert '#ffffff' in dialogo.styleSheet()
+
+    etiquetas = [etiqueta.text() for etiqueta in dialogo.findChildren(QLabel)]
+    assert 'Ingreso N.º 001 — LimpiaSur' in etiquetas
+    assert any('limpieza.xlsx' in texto for texto in etiquetas)
+    assert any('Responsable: admin' in texto for texto in etiquetas)
+    assert any('Solo lectura' in texto for texto in etiquetas)
+    assert dialogo.texto.toPlainText() == 'Revisado'
+    assert not dialogo.texto.isReadOnly()
 
 
 def test_inventario_tiene_dos_segmentos_y_recarga_tras_guardar(aplicacion):
     servicio = ServicioHistorialFake(ingresos=[
         _ingreso(1, 'LimpiaSur', 'limpieza.xlsx', '512.40'),
     ])
-    seccion = InventarioSectionView(None, servicio=servicio)
+    sesion = SesionUsuario(1, 'Usuario Prueba', 'administrador')
+    seccion = InventarioSectionView(None, sesion=sesion, servicio=servicio)
 
+    assert seccion.historial.sesion is sesion
     assert seccion.registro_button.text() == 'Registrar ingreso'
     assert seccion.historial_button.text() == 'Historial'
     assert seccion.paginas.currentIndex() == 0

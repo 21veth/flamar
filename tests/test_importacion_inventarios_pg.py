@@ -124,10 +124,13 @@ class ProveedoresFake:
 
 
 class IngresosFake:
-    def __init__(self):
+    def __init__(self, eliminaciones=1):
         self.cabecera = None
         self.detalles = None
         self.consultas = []
+        self.ediciones = []
+        self.eliminaciones = []
+        self.resultado_eliminacion = eliminaciones
 
     def crear_ingreso(
         self, id_importacion, id_proveedor, fecha_ingreso, numero_productos,
@@ -147,6 +150,14 @@ class IngresosFake:
     def obtener_ingreso(self, id_ingreso, cursor=None):
         self.consultas.append(id_ingreso)
         return ('ingreso', id_ingreso)
+
+    def actualizar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        self.ediciones.append((id_ingreso, observacion, id_usuario))
+        return 1
+
+    def eliminar(self, id_ingreso, id_usuario=None):
+        self.eliminaciones.append((id_ingreso, id_usuario))
+        return self.resultado_eliminacion
 
 
 def _fila(numero_fila, codigo, producto):
@@ -313,3 +324,30 @@ def test_contexto_postgres_reutiliza_cursor_y_cache():
     assert importaciones.consultas_hash == 1
     assert importacion['estado'] == 'validado'
     assert importaciones.bloqueos == [False]
+
+
+def test_persistencia_postgres_edita_borra_e_invalida_cache():
+    importaciones = ImportacionesFake()
+    contexto = ContextoPostgresIngresos(
+        importaciones=importaciones,
+        conexion_factory=ConexionFake,
+    )
+    ingresos = IngresosFake()
+    persistencia, conexion = _persistencia(
+        importaciones=importaciones,
+        contexto=contexto,
+        ingresos=ingresos,
+    )
+
+    assert contexto.existe_hash_actual(HASH) is False
+    assert contexto.existe_hash_actual(HASH) is False
+    assert importaciones.consultas_hash == 1
+
+    assert persistencia.actualizar_observacion(100, 'Revisado', 7) == 1
+    assert persistencia.eliminar_ingreso(100, 7) == 1
+    assert ingresos.ediciones == [(100, 'Revisado', 7)]
+    assert ingresos.eliminaciones == [(100, 7)]
+
+    assert contexto.existe_hash_actual(HASH) is False
+    assert importaciones.consultas_hash == 2
+    assert conexion.estado == 'abierta'

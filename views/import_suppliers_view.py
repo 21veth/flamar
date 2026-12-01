@@ -1119,7 +1119,7 @@ class SuppliersImportTab(QWidget):
         self.history_table = _make_table(
             (
                 'Comparación', 'Categoría principal', 'Proveedor con mejor precio', 'Fecha',
-                'Hora', 'Productos', 'Ahorro', 'Acciones',
+                'Hora', 'Productos', 'Ahorro', 'Responsable', 'Acciones',
             ),
             320,
             (0, 2),
@@ -2430,6 +2430,7 @@ class SuppliersImportTab(QWidget):
                 hora_texto,
                 str(self._valor_comparacion(comparison, 'productos', 0)),
                 _money(self._valor_comparacion(comparison, 'ahorro_estimado', 0)),
+                self._valor_comparacion(comparison, 'responsable', '-') or '-',
             )
             for column, value in enumerate(values):
                 self.history_table.setItem(
@@ -2454,12 +2455,12 @@ class SuppliersImportTab(QWidget):
                     lambda checked=False, index=row, accion=funcion: accion(index)
                 )
                 actions_layout.addWidget(boton)
-            self.history_table.setCellWidget(row, 7, actions)
+            self.history_table.setCellWidget(row, 8, actions)
         header = self.history_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.Stretch)
-        for column in (3, 4, 5, 6, 7):
+        for column in (3, 4, 5, 6, 7, 8):
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         self.history_table.blockSignals(False)
         self._actualizar_boton_historial()

@@ -15,7 +15,6 @@ from services.importacion_inventarios_pg import (
     PersistenciaPostgresIngresos,
 )
 from services.importacion_inventarios_service import ImportacionIngresosService
-from services.acceso_service import ServicioAutorizado, OPERACIONES_INVENTARIO
 from views.app_theme import zeyver_stylesheet
 from views.historial_ingresos_view import HistorialIngresosView
 from views.import_inventory_view import InventoryImportTab
@@ -31,8 +30,6 @@ class InventarioSectionView(QWidget):
     ingreso_guardado = Signal(object)
 
     def __init__(self, parent=None, sesion=None, servicio=None, controlador=None):
-        if sesion is not None:
-            sesion.exigir('importar.inventario')
         super().__init__(parent, objectName='inventarioSection')
         self.sesion = sesion
         if servicio is None:
@@ -42,12 +39,8 @@ class InventarioSectionView(QWidget):
                 persistencia=PersistenciaPostgresIngresos(contexto=contexto),
             )
         self.servicio = servicio
-        if sesion is not None:
-            self.servicio = ServicioAutorizado(
-                servicio, sesion, 'importar.inventario', OPERACIONES_INVENTARIO,
-            )
         if controlador is None:
-            controlador = IngresosInventarioController(servicio, sesion=sesion)
+            controlador = IngresosInventarioController(servicio)
         self.controlador = controlador
         self.setStyleSheet(SECTION_STYLES)
         self._construir()
@@ -76,24 +69,19 @@ class InventarioSectionView(QWidget):
         disposicion.addStretch()
         raiz.addWidget(segmentos)
 
-        gestionar = self.sesion is None or self.sesion.puede('importar.inventario', 'gestionar')
-        self.registro_button.setVisible(gestionar)
-        self.registro_button.setEnabled(gestionar)
-        self.registro = None
-        if gestionar:
-            self.registro = InventoryImportTab(self, self.sesion, self.servicio)
-            self.registro.ingreso_guardado.connect(self._al_ingreso_guardado)
-        self.historial = HistorialIngresosView(self.controlador, self, sesion=self.sesion)
+        self.registro = InventoryImportTab(self, self.sesion, self.servicio)
+        self.historial = HistorialIngresosView(
+            self.controlador, self, sesion=self.sesion
+        )
+        self.registro.ingreso_guardado.connect(self._al_ingreso_guardado)
 
         self.paginas = QStackedWidget()
-        self.paginas.addWidget(self.registro if self.registro is not None else QWidget(self))
+        self.paginas.addWidget(self.registro)
         self.paginas.addWidget(self.historial)
         raiz.addWidget(self.paginas, 1)
-        self._set_segmento(0 if gestionar else 1)
+        self._set_segmento(0)
 
     def _set_segmento(self, indice):
-        if self.sesion is not None:
-            self.sesion.exigir('importar.inventario', 'gestionar' if indice == 0 else 'consultar')
         boton = self.registro_button if indice == 0 else self.historial_button
         boton.setChecked(True)
         self._pulir_segmentos()

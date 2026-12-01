@@ -315,10 +315,26 @@ class PersistenciaPostgresIngresos(PersistenciaValidacionIngreso):
             return None
         return self._ingresos.obtener_ingreso(id_ingreso)
 
-    def listar_ingresos(self, busqueda='', proveedor='', estado='', fecha=''):
+    def listar_ingresos(self, busqueda='', proveedor='', responsable='', fecha=''):
         return self._ingresos.listar(
             busqueda=busqueda,
             proveedor=proveedor,
-            estado=estado,
+            responsable=responsable,
             fecha=fecha,
         )
+
+    def actualizar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        if id_ingreso is None:
+            return None
+        return self._ingresos.actualizar_observacion(
+            id_ingreso, observacion, id_usuario
+        )
+
+    def eliminar_ingreso(self, id_ingreso, id_usuario=None):
+        if id_ingreso is None:
+            return None
+        eliminadas = self._ingresos.eliminar(id_ingreso, id_usuario)
+        if eliminadas and self._contexto is not None:
+            if hasattr(self._contexto, 'invalidar_cache'):
+                self._contexto.invalidar_cache()
+        return eliminadas

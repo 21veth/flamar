@@ -914,6 +914,7 @@ QLabel#stepTitle { color: #35435d; font-size: 11px; font-weight: 650; }
 QTableWidget#importTable { background: white; color: #273754; border: 1px solid #e0e6ef; border-radius: 7px; font-size: 10px; }
 QTableWidget#importTable::item { border-bottom: 1px solid #e5eaf1; padding: 3px; }
 QTableWidget#importTable QHeaderView::section { background: #f7f9fc; color: #12203a; border: none; border-bottom: 1px solid #dfe5ee; padding: 6px 3px; font-size: 10px; font-weight: 700; }
+QTableWidget#importTable QTableCornerButton::section { background: #ffffff; border: none; }
 QLabel#importNote { color: #4e31ed; background: #f3f0ff; border: 1px solid #ded7ff; border-radius: 7px; padding: 8px 10px; font-size: 10px; }
 QComboBox#importFilter { background: white; color: #263752; border: 1px solid #d4deea; border-radius: 6px; padding: 6px 8px; font-size: 10px; min-height: 16px; }
 ''')

@@ -70,12 +70,12 @@ class IngresoInventarioRepository:
         ]
         cursor.executemany(consulta, datos)
 
-    def listar(self, busqueda='', proveedor='', estado='', fecha=''):
+    def listar(self, busqueda='', proveedor='', responsable='', fecha=''):
         consulta = (
             'SELECT i.id_ingreso, i.creado_en, p.nombre, imp.nombre_archivo, '
             'COUNT(DISTINCT d.id_producto), COALESCE(SUM(d.cantidad), 0), '
             'COALESCE(SUM(d.cantidad * d.precio_compra), 0), '
-            'imp.estado, COALESCE(u.usuario, \'\') '
+            'imp.estado, COALESCE(u.usuario, \'\'), COALESCE(i.observacion, \'\') '
             'FROM public.ingresos_inventario i '
             'JOIN public.proveedores p ON p.id_proveedor = i.id_proveedor '
             'JOIN public.importaciones imp ON imp.id_importacion = i.id_importacion '
@@ -83,10 +83,10 @@ class IngresoInventarioRepository:
             'LEFT JOIN public.detalle_ingreso_inventario d ON d.id_ingreso = i.id_ingreso '
             'WHERE (%s = \'\' OR p.nombre ILIKE %s OR imp.nombre_archivo ILIKE %s) '
             'AND (%s = \'\' OR p.nombre = %s) '
-            'AND (%s = \'\' OR imp.estado = %s) '
+            'AND (%s = \'\' OR COALESCE(u.usuario, \'\') = %s) '
             'AND (%s = \'\' OR i.creado_en::date = NULLIF(%s, \'\')::date) '
             'GROUP BY i.id_ingreso, i.creado_en, p.nombre, imp.nombre_archivo, '
-            'imp.estado, u.usuario '
+            'imp.estado, u.usuario, i.observacion '
             'ORDER BY i.creado_en DESC, i.id_ingreso DESC'
         )
         termino = str(busqueda or '').strip()
@@ -94,7 +94,7 @@ class IngresoInventarioRepository:
         parametros = (
             termino, patron, patron,
             proveedor or '', proveedor or '',
-            estado or '', estado or '',
+            responsable or '', responsable or '',
             fecha or '', fecha or '',
         )
         propio = not self._conexion_externa
@@ -112,6 +112,7 @@ class IngresoInventarioRepository:
                     costo_total=_decimal(fila[6]),
                     estado=fila[7] or '',
                     responsable=fila[8] or '',
+                    observacion=fila[9] or '',
                 )
                 for fila in cursor.fetchall()
             ]
@@ -124,7 +125,7 @@ class IngresoInventarioRepository:
         consulta = (
             'SELECT i.id_ingreso, i.id_importacion, p.nombre, imp.nombre_archivo, '
             'i.fecha_ingreso, i.numero_productos, i.total_unidades, i.creado_en, '
-            'imp.estado, COALESCE(u.usuario, \'\') '
+            'imp.estado, COALESCE(u.usuario, \'\'), COALESCE(i.observacion, \'\') '
             'FROM public.ingresos_inventario i '
             'JOIN public.proveedores p ON p.id_proveedor = i.id_proveedor '
             'JOIN public.importaciones imp ON imp.id_importacion = i.id_importacion '
@@ -180,8 +181,82 @@ class IngresoInventarioRepository:
                 estado=cabecera[8] or '',
                 responsable=cabecera[9] or '',
                 costo_total=sum((fila.subtotal for fila in filas), Decimal('0.00')),
+                observacion=cabecera[10] or '',
             )
         finally:
             if propio:
                 cursor.close()
+                conexion.close()
+
+    def actualizar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        consulta = (
+            'UPDATE public.ingresos_inventario i '
+            'SET observacion = %s '
+            'FROM public.importaciones imp '
+            'WHERE i.id_ingreso = %s '
+            'AND i.id_importacion = imp.id_importacion '
+            'AND imp.id_usuario = %s'
+        )
+        parametros = (observacion or '', id_ingreso, id_usuario)
+        propio = not self._conexion_externa
+        conexion, cursor = self._cursor()
+        try:
+            cursor.execute(consulta, parametros)
+            actualizadas = cursor.rowcount
+            if propio:
+                conexion.commit()
+            return actualizadas
+        except Exception:
+            if propio:
+                conexion.rollback()
+            raise
+        finally:
+            cursor.close()
+            if propio:
+                conexion.close()
+
+    def eliminar(self, id_ingreso, id_usuario=None):
+        propio = not self._conexion_externa
+        conexion, cursor = self._cursor()
+        try:
+            cursor.execute(
+                'SELECT i.id_importacion '
+                'FROM public.ingresos_inventario i '
+                'JOIN public.importaciones imp '
+                'ON imp.id_importacion = i.id_importacion '
+                'WHERE i.id_ingreso = %s '
+                'AND imp.id_usuario = %s',
+                (id_ingreso, id_usuario),
+            )
+            fila = cursor.fetchone()
+            if fila is None:
+                return 0
+            cursor.execute(
+                'UPDATE public.importaciones '
+                'SET ingreso_eliminado = TRUE '
+                'WHERE id_importacion = %s '
+                'AND id_usuario = %s',
+                (fila[0], id_usuario),
+            )
+            cursor.execute(
+                'DELETE FROM public.detalle_ingreso_inventario '
+                'WHERE id_ingreso = %s',
+                (id_ingreso,),
+            )
+            cursor.execute(
+                'DELETE FROM public.ingresos_inventario '
+                'WHERE id_ingreso = %s',
+                (id_ingreso,),
+            )
+            eliminadas = cursor.rowcount
+            if propio:
+                conexion.commit()
+            return eliminadas
+        except Exception:
+            if propio:
+                conexion.rollback()
+            raise
+        finally:
+            cursor.close()
+            if propio:
                 conexion.close()

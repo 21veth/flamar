@@ -49,6 +49,7 @@ class ComparacionGuardada:
     justificacion: str = ''
     proveedores: str = ''
     productos: int = 0
+    responsable: str = ''
 
 
 @dataclass

@@ -10,16 +10,15 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+    QAbstractItemView, QComboBox, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from views.import_catalog_view import CatalogImportTab
+
 from views.inventario_section_view import InventarioSectionView
-from views.import_sales_view import SalesImportTab
 from views.import_suppliers_view import SuppliersImportTab
-from views.import_history_view import ImportHistoryView
+from views.ventas_section_view import VentasSectionView
 from views.app_theme import zeyver_color, zeyver_stylesheet
 from views.dashboard_theme import DASHBOARD_PALETTE, DASHBOARD_STYLES
 from views.tabla_paginada import TablaPaginada
@@ -184,11 +183,7 @@ class DropZone(QFrame):
 
 
 class BaseContentView(QWidget):
-    RECURSO = None
-
     def __init__(self,title,subtitle,sesion,greeting=None,parent=None,theme=None):
-        if self.RECURSO:
-            sesion.exigir(self.RECURSO)
         super().__init__(parent,objectName='corePage'); self.setStyleSheet(STYLES)
         self.theme = theme or {}
         self.sesion=sesion
@@ -252,14 +247,9 @@ class BaseContentView(QWidget):
 
 
 class DashboardView(BaseContentView):
-    RECURSO = 'dashboard'
-
     def __init__(self,sesion,parent=None):
         super().__init__('Dashboard','Aquí tienes un resumen del desempeño de tu negocio.',sesion,parent=parent,theme=DASHBOARD_PALETTE)
         self.setStyleSheet(DASHBOARD_STYLES)
-        if sesion.rol in ('logistica', 'almacen', 'caja'):
-            self._dashboard_operativo()
-            return
         metrics = self.metrics((
             ('bars','$ 25,430','Ventas del mes','↑ 12%','#d14b13','#fff0e5'),('money','$ 320,850','Ingresos estimados','↑ 8%','#60656b','#e7e9ed'),
             ('stock','24','Productos con stock\ncrítico','↑ 33%','#b63738','#fff0f0'),('megaphone','6','Campañas sugeridas','↑ 50%','#d14b13','#fff0e5')),115)
@@ -270,29 +260,6 @@ class DashboardView(BaseContentView):
         lower=QGridLayout(); lower.setSpacing(10); stock=self._stock_alerts(); trends=self._trend_card(); promos=self._promos()
         for card in (stock,trends,promos): card.setFixedHeight(307)
         lower.addWidget(stock,0,0,1,2); lower.addWidget(trends,0,2); lower.addWidget(promos,0,3); lower.setColumnStretch(0,2); lower.setColumnStretch(1,2); lower.setColumnStretch(2,3); lower.setColumnStretch(3,3); self.body.addLayout(lower)
-
-    def _dashboard_operativo(self):
-        self.body.addWidget(QLabel('Vista por rol · Indicadores demostrativos, no calculados desde PostgreSQL.', objectName='muted'))
-        if self.sesion.rol == 'caja':
-            self.body.addLayout(self.metrics((
-                ('bars', '$ 25,430', 'Ventas del mes', 'Ejemplo', PURPLE, '#f0edff'),
-                ('box', '3,850', 'Unidades vendidas', 'Ejemplo', GREEN, '#e8f8f1'),
-            )))
-            self.body.addWidget(self.section('Resumen de ventas · Ejemplo', SalesChart(palette=self.theme)))
-            historial = ImportHistoryView(self.sesion, 'ventas')
-            self.body.addWidget(self.section('Últimas importaciones y registros procesados', historial))
-        else:
-            self.body.addLayout(self.metrics((
-                ('stock', '24', 'Productos con stock crítico', 'Ejemplo', RED, '#ffedf0'),
-                ('box', '248', 'Productos activos', 'Ejemplo', PURPLE, '#f0edff'),
-                ('stock', '6', 'Productos agotados', 'Ejemplo', ORANGE, '#fff5e5'),
-            )))
-            self.body.addWidget(self._stock_alerts())
-            self.body.addWidget(self._seasons())
-            if self.sesion.rol == 'logistica':
-                self.body.addWidget(self.section('Planificación de demanda · Ejemplo', self.table(
-                    ('Producto', 'Demanda estimada', 'Stock', 'Necesidad de reposición'),
-                    (('Mochila escolar', '150', '18', '132'), ('Decoración Halloween', '100', '12', '88')), 180)))
 
     def _seasons(self):
         box=QWidget(); lay=QVBoxLayout(box); lay.setContentsMargins(0,0,0,0); lay.setSpacing(7)
@@ -357,13 +324,10 @@ class _TypeCard(QFrame):
 
 
 class ImportDataView(BaseContentView):
-    RECURSO = 'importar'
-    IMPORT_TYPES = ('ventas', 'inventario', 'proveedores', 'catalogo')
     TYPES = (
         ('bars', 'Ventas', 'Historial de ventas por producto', PURPLE, '#f0edff'),
         ('stock', 'Inventario', 'Niveles de stock y movimientos', RED, '#ffedf0'),
         ('money', 'Precios de proveedores', 'Precios y condiciones de compra', GREEN, '#e8f8f1'),
-        ('calendar', 'Catálogo estacional', 'Campañas, temporadas y eventos', BLUE, '#eaf3ff'),
     )
 
     def __init__(self, sesion, parent=None):
@@ -381,38 +345,22 @@ class ImportDataView(BaseContentView):
         self.tab_layout = QVBoxLayout(self.tab_container)
         self.tab_layout.setContentsMargins(0, 0, 0, 0)
         self.tab_layout.setSpacing(0)
-        factories = (SalesImportTab, InventarioSectionView, SuppliersImportTab, CatalogImportTab)
-        tabs = []
-        for tipo, factory in zip(self.IMPORT_TYPES, factories):
-            recurso = f'importar.{tipo}'
-            if tipo == 'inventario' and sesion.puede(recurso):
-                tab = factory(parent=self, sesion=sesion)
-            elif sesion.puede(recurso, 'gestionar'):
-                tab = factory(parent=self, sesion=sesion)
-            elif sesion.puede(recurso):
-                tab = ImportHistoryView(sesion, tipo, self)
-            else:
-                tab = QWidget(self)
-            tabs.append(tab)
-        self.tabs = tuple(tabs)
+        self.tabs = (
+            VentasSectionView(self, sesion),
+            InventarioSectionView(self, sesion),
+            SuppliersImportTab(self, sesion),
+        )
         for tab in self.tabs:
             self.tab_layout.addWidget(tab)
             tab.hide()
         self.body.addWidget(self.tab_container, 1)
-        self.history_button = QPushButton('Consultar historial de importaciones', objectName='secondaryButton')
-        self.history_button.clicked.connect(self._abrir_historial)
-        self.body.addWidget(self.history_button)
-        self._select_type(next(i for i, tipo in enumerate(self.IMPORT_TYPES) if sesion.puede(f'importar.{tipo}')))
+        self._select_type(0)
 
     def _types(self):
         grid = QGridLayout()
         grid.setSpacing(10)
         for index, (kind, title, subtitle, color, background) in enumerate(self.TYPES):
             card = _TypeCard(index, kind, title, subtitle, color, background)
-            permitido = self.sesion.puede(f'importar.{self.IMPORT_TYPES[index]}')
-            card.setVisible(permitido)
-            card.setEnabled(permitido)
-            card.setToolTip('Carga y gestión' if self.sesion.puede(f'importar.{self.IMPORT_TYPES[index]}', 'gestionar') else 'Solo consulta del historial')
             card.clicked.connect(self._select_type)
             grid.addWidget(card, 0, index)
             grid.setColumnStretch(index, 1)
@@ -420,30 +368,16 @@ class ImportDataView(BaseContentView):
         return grid
 
     def _select_type(self, index):
-        self.sesion.exigir(f'importar.{self.IMPORT_TYPES[index]}')
-        self.selected_type = index
         for card_index, card in enumerate(self.type_cards):
             card.set_active(card_index == index)
         for tab_index, tab in enumerate(self.tabs):
             tab.setVisible(tab_index == index)
-        self.history_button.setVisible(index < 3 and not isinstance(self.tabs[index], ImportHistoryView))
-
-    def _abrir_historial(self):
-        tipo = self.IMPORT_TYPES[self.selected_type]
-        self.sesion.exigir(f'importar.{tipo}')
-        dialogo = QDialog(self)
-        dialogo.setWindowTitle('Historial de importaciones')
-        dialogo.resize(1000, 550)
-        layout = QVBoxLayout(dialogo)
-        layout.addWidget(ImportHistoryView(self.sesion, tipo, dialogo))
-        dialogo.exec()
 
 
 PRODUCTS=(('P001','🎧  Audífonos Bluetooth','Tecnología','8','20','TechSupply','7 días','$320.00','Crítico','⋮'),('P002','🎒  Mochila escolar','Papelería','12','25','EscolarMX','5 días','$280.00','Bajo','⋮'),('P003','👕  Playera K-pop','Ropa','45','20','KPopStore','10 días','$150.00','Óptimo','⋮'),('P004','🎃  Decoración Halloween','Decoración','6','30','DecoFest','12 días','$95.00','Crítico','⋮'),('P005','📘  Cuaderno universitario','Papelería','120','40','Papelería Pro','5 días','$22.00','Óptimo','⋮'),('P006','🎄  Decoración Navidad','Decoración','18','40','DecoFest','14 días','$110.00','Bajo','⋮'),('P007','🕶  Lentes de sol','Accesorios','32','20','ModaPlus','9 días','$85.00','Óptimo','⋮'),('P008','🧴  Botella reutilizable','Accesorios','75','30','EcoLife','6 días','$65.00','Óptimo','⋮'))
 
 
 class ProductsView(BaseContentView):
-    RECURSO = 'productos'
     def __init__(self,sesion,parent=None):
         super().__init__('Productos e inventario','Gestiona tu catálogo de productos, niveles de inventario y abastecimiento.',sesion,parent=parent)
         self.body.addSpacing(9); self.body.addLayout(self.metrics((('box','248','Productos activos','↑ 12%',PURPLE,'#f0edff'),('stock','20','Stock crítico','↑ 33%',RED,'#ffedf0'),('truck','16','En pedido','↓ 20%',BLUE,'#eaf3ff'),('tag','18','Categorías','↑ 6%',ORANGE,'#fff5e5')),92)); self.body.addWidget(self._filters()); self.body.addWidget(self._listing())
@@ -461,9 +395,7 @@ class ProductsView(BaseContentView):
 
     def _listing(self):
         table=self.table(('Código','Producto','Categoría','Stock actual','Stock mínimo','Proveedor','Tiempo de entrega','Precio compra','Estado','Acciones'),PRODUCTS,343); table.verticalHeader().setDefaultSectionSize(38)
-        if not self.sesion.puede('productos', 'gestionar'):
-            table.setColumnHidden(9, True)
-        return self.section('Listado de productos   ⓘ',table,'Agregar producto' if self.sesion.puede('productos', 'gestionar') else 'Solo consulta',f'{len(PRODUCTS)} productos en esta tabla')
+        return self.section('Listado de productos   ⓘ',table,'Agregar producto',f'{len(PRODUCTS)} productos en esta tabla')
 
     def _filter(self):
         term=self.search.text().casefold()
@@ -480,17 +412,8 @@ class ProductsView(BaseContentView):
 
 
 class SalesView(BaseContentView):
-    RECURSO = 'ventas'
     def __init__(self,sesion,parent=None):
         super().__init__('Análisis de ventas','Analiza el comportamiento histórico de tus ventas para identificar tendencias, productos clave y oportunidades de crecimiento.',sesion,parent=parent)
-        if not sesion.puede('ventas', 'analisis_completo'):
-            self.body.addWidget(QLabel('Resumen básico de ventas · Datos demostrativos.', objectName='muted'))
-            self.body.addLayout(self.metrics((
-                ('bars', '$ 25,430', 'Ventas totales', 'Ejemplo', PURPLE, '#f0edff'),
-                ('box', '3,850', 'Unidades vendidas', 'Ejemplo', GREEN, '#e8f8f1'),
-            )))
-            self.body.addWidget(self.section('Resumen de ventas', SalesChart(True)))
-            return
         self.body.addSpacing(22); self.body.addLayout(self.metrics((('bars','$ 25,430','Ventas totales','↑ 12%',PURPLE,'#f0edff'),('box','3,850','Unidades vendidas','↑ 8%',GREEN,'#e8f8f1'),('tag','$ 6.60','Ticket promedio','↑ 4%',RED,'#ffedf0'),('trophy','Ropa','Categoría líder','↑ 6%',ORANGE,'#fff5e5','35% de las ventas')),114)); self.body.addSpacing(7)
         charts=QGridLayout(); charts.setSpacing(10); evolution=self.section('Evolución de ventas   ⓘ',SalesChart(True),'●  Ventas (USD)     ○  Unidades vendidas        Ventas'); participation=self.section('Participación por categoría   ⓘ',Donut('$25,430'),'Ventas'); evolution.setFixedHeight(315); participation.setFixedHeight(315); charts.addWidget(evolution,0,0,1,3); charts.addWidget(participation,0,3,1,2); self.body.addLayout(charts)
         tables=QGridLayout(); tables.setSpacing(10); tables.addWidget(self._top_products(),0,0,1,3); tables.addWidget(self._season_sales(),0,3,1,2); self.body.addLayout(tables); self.body.addWidget(self._insight())

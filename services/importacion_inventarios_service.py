@@ -109,8 +109,14 @@ class PersistenciaValidacionIngreso:
     def obtener_ingreso(self, id_ingreso):
         return None
 
-    def listar_ingresos(self, busqueda='', proveedor='', estado='', fecha=''):
+    def listar_ingresos(self, busqueda='', proveedor='', responsable='', fecha=''):
         return ()
+
+    def actualizar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        return None
+
+    def eliminar_ingreso(self, id_ingreso, id_usuario=None):
+        return None
 
 
 class ImportacionIngresosService:
@@ -574,10 +580,18 @@ class ImportacionIngresosService:
     def obtener_ingreso(self, id_ingreso) -> IngresoGuardado | None:
         return self._persistencia.obtener_ingreso(id_ingreso)
 
-    def listar_ingresos(self, busqueda='', proveedor='', estado='', fecha=''):
+    def listar_ingresos(self, busqueda='', proveedor='', responsable='', fecha=''):
         return self._persistencia.listar_ingresos(
             busqueda=busqueda,
             proveedor=proveedor,
-            estado=estado,
+            responsable=responsable,
             fecha=fecha,
         )
+
+    def editar_observacion(self, id_ingreso, observacion, id_usuario=None):
+        return self._persistencia.actualizar_observacion(
+            id_ingreso, observacion, id_usuario
+        )
+
+    def eliminar_ingreso(self, id_ingreso, id_usuario=None):
+        return self._persistencia.eliminar_ingreso(id_ingreso, id_usuario)

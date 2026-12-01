@@ -9,7 +9,8 @@ class ImportacionRepository:
     def existe_hash(self, hash_archivo, cursor=None):
         consulta = (
             'SELECT 1 FROM public.importaciones '
-            "WHERE hash_archivo = %s AND estado = 'completada' LIMIT 1"
+            "WHERE hash_archivo = %s AND estado = 'completada' "
+            'AND COALESCE(ingreso_eliminado, FALSE) = FALSE LIMIT 1'
         )
         parametros = (hash_archivo,)
         if cursor is not None:
@@ -41,13 +42,14 @@ class ImportacionRepository:
             return
         consulta = (
             'INSERT INTO public.errores_importacion '
-            '(id_importacion, numero_fila, campo, valor_original, problema) '
-            'VALUES (%s, %s, %s, %s, %s)'
+            '(id_importacion, numero_fila, campo, valor_original, problema, grave) '
+            'VALUES (%s, %s, %s, %s, %s, %s)'
         )
         datos = [
             (id_importacion, max(1, aviso.numero_fila), aviso.campo[:100],
-             str(aviso.valor_original)[:500], aviso.problema)
-            for aviso in avisos if aviso.grave
+             str(aviso.valor_original)[:500], aviso.problema,
+             bool(getattr(aviso, 'grave', True)))
+            for aviso in avisos
         ]
         if datos:
             cursor.executemany(consulta, datos)
