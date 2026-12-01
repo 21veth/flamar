@@ -372,6 +372,8 @@ class ImportDataView(BaseContentView):
             parent=parent,
         )
         self.type_cards = []
+        self._activa = False
+        self._tipo_actual = None
         self.body.addLayout(self._types())
 
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
@@ -417,10 +419,32 @@ class ImportDataView(BaseContentView):
 
     def _select_type(self, index):
         self.sesion.exigir(f'importar.{self.IMPORT_TYPES[index]}')
+        self._tipo_actual = index
         for card_index, card in enumerate(self.type_cards):
             card.set_active(card_index == index)
         for tab_index, tab in enumerate(self.tabs):
             tab.setVisible(tab_index == index)
+        if self._activa:
+            self._cargar_historial_actual()
+
+    def activar(self):
+        """Consulta al abrir la ruta, nunca al construir pestañas ocultas."""
+        self.sesion.exigir('importar')
+        self._activa = True
+        self._cargar_historial_actual()
+
+    def desactivar(self):
+        self._activa = False
+
+    def _cargar_historial_actual(self):
+        if self._tipo_actual is None:
+            return
+        tab = self.tabs[self._tipo_actual]
+        if isinstance(tab, ImportHistoryView):
+            tab.cargar()
+        elif isinstance(tab, (InventarioSectionView, VentasSectionView)):
+            if tab.paginas.currentWidget() is tab.historial:
+                tab.historial.recargar()
 
 
 class ProductsView(BaseContentView):

@@ -365,6 +365,12 @@ class AppShell(QWidget):
             self.page_views[key].page.activar()
         if key in ('productos', 'dashboard'):
             self._refresh_inventory()
+        importar = self.page_views.get('importar')
+        if importar and isinstance(importar.page, ImportDataView):
+            if key == 'importar':
+                importar.page.activar()
+            else:
+                importar.page.desactivar()
 
     def _conectar_inventario(self):
         self._inventory_timer = QTimer(self)
